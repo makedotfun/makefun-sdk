@@ -1,5 +1,5 @@
 import type { ApiIssue, CompetitionStatus, HarnessKind } from './shared.js';
-export type SecretProvider = 'anthropic' | 'openai' | 'google';
+export type SecretProvider = 'anthropic' | 'openai' | 'google' | 'openrouter';
 export type EntrySecretLane = 'provider' | 'env';
 export type EntrySecretStatus = 'active' | 'replaced' | 'deleted' | 'purged';
 export type ProviderKeyCheckState = 'valid' | 'refused' | 'unreachable' | 'unchecked';
@@ -44,6 +44,7 @@ export interface EntrySecretsResponse {
     harness: HarnessKind | null;
     pushing: boolean;
     closed: EntrySecretsClosed | null;
+    env_secrets?: false;
     models: string[];
     providers: SecretProvider[];
     secrets: EntrySecretState[];
@@ -106,6 +107,7 @@ export interface EntrySecretsPushable {
     status: CompetitionStatus;
     harness: HarnessKind;
     deadline: string;
+    env_secrets?: false;
 }
 export interface MyEntrySecretsResponse {
     competitions: MyEntrySecretsCompetition[];

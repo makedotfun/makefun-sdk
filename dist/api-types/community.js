@@ -1,4 +1,6 @@
 export const AUTO_SCREEN_CODES = [
+    'account_banned',
+    'reputation_hold',
     'no_claim',
     'wire',
     'manual_payouts',
@@ -7,12 +9,11 @@ export const AUTO_SCREEN_CODES = [
     'list_stale',
     'sanctioned',
     'not_on_curve',
-    'not_linked',
-    'agent_destination',
     'delegated',
     'country_blocked',
     'country_region',
     'over_limit',
+    'shared_destination',
     'changed',
 ];
 //# sourceMappingURL=community.js.map

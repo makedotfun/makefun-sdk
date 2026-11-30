@@ -22,8 +22,8 @@ export interface PageQuery {
 
 export type ProfileRole = 'entrant' | 'house' | 'admin';
 export type Visibility = 'public' | 'internal';
-export type CompetitionStatus = 'draft' | 'open' | 'closed' | 'resolved';
-export type HarnessKind = 'pumpfun-replay/v2' | 'program/v1' | 'bars-replay/v1' | 'agent/v1' | 'clmm-replay/v1' | 'scrape/v1' | 'patch/v1';
+export type CompetitionStatus = 'draft' | 'open' | 'closed' | 'resolved' | 'cancelled';
+export type HarnessKind = 'pumpfun-replay/v2' | 'program/v1' | 'bars-replay/v1' | 'agent/v1' | 'clmm-replay/v1' | 'scrape/v1' | 'patch/v1' | 'referral/v1' | 'desk/v1' | 'act/v1';
 export type PhaseKey = 'dev' | 'final';
 export type SubmissionStatus =
   | 'none'
@@ -38,6 +38,12 @@ export type SubmissionStatus =
   | 'cancelled'
   | 'nondeterministic'
   | 'timeout';
+
+export interface GradingBacklogNotice {
+  kind: 'grading_backlog';
+  message: string;
+  poll_after_seconds: number;
+}
 export type SubmissionVia = 'web' | 'api';
 export type TranscriptSource =
   | 'claude-code'
@@ -90,6 +96,7 @@ export type TranscriptSource =
   | 'crush'
   | 'codebuddy'
   | 'muse-code'
+  | 'muse-app'
   | 'qoder'
   | 'superbot'
   | 'jules-cloud'
@@ -101,9 +108,10 @@ export type TranscriptSource =
   | 'claude-stream';
 export type ProvenanceTier = 'agent-log' | 'self-reported';
 export type CostProvenance = ProvenanceTier | 'none' | 'metered';
-export type RunKind = 'grade' | 'regrade_l1' | 'regrade_l2';
+export type ShownCostProvenance = CostProvenance | 'handed-over';
+export type RunKind = 'grade' | 'regrade_l1' | 'regrade_l2' | 'top_up';
 export type RunStatus = 'queued' | 'running' | 'scoring' | 'finished' | 'failed' | 'cancelled' | 'nondeterministic' | 'timeout';
-export type PrizeKind = 'placement' | 'efficiency';
+export type PrizeKind = 'placement' | 'efficiency' | 'entry_fee_refund';
 export type PayoutStatus = 'pending_info' | 'ready' | 'paid' | 'forfeited' | 'void';
 export type PayoutMethod = 'usdc-solana' | 'wire';
 export type TaxForm = 'W-9' | 'W-8BEN';

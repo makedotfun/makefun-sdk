@@ -1,11 +1,22 @@
 // GENERATED from the make.fun API's competitions.ts: do not edit, every release regenerates it.
-import type { JudgeArtifactLink } from './archive.ts';
+import type { EntryLinkBounty, EntryLinkEngagement } from './entry-link.ts';
+import type { EntryLinkImage, JudgeArtifactLink, SiteTraffic } from './archive.ts';
 import type { CompetitionNotice } from './bars.ts';
 import type { EscrowLock, EscrowStatus, SolanaCluster } from './chain.ts';
-import type { DeadlineEntryLeaf, EntryHindsight } from './entry.ts';
-import type { RaceKind, RaceReadKind } from './live.ts';
+import type { DeadlineEntryLeaf, EntryHindsight, PrerequisitesSummary } from './entry.ts';
+import type { RaceDecidedBy, RaceKind, RaceReadKind } from './live.ts';
+import type { SideMarketBrief } from './market.ts';
 import type { PublicPayout } from './payouts.ts';
-import type { CompetitionStatus, CostProvenance, EntryClone, HarnessKind, Page, PageQuery, PhaseKey, RunStatus, Visibility } from './shared.ts';
+import type { CompetitionStatus, EntryClone, HarnessKind, Page, PageQuery, PhaseKey, PrizeKind, RunStatus, ShownCostProvenance, Visibility } from './shared.ts';
+
+export const COMPETITION_PICTURE_SIZES = [128, 512] as const;
+export type CompetitionPictureSize = (typeof COMPETITION_PICTURE_SIZES)[number];
+
+export const competitionPicturePath = (id: string, size: CompetitionPictureSize): string => `/api/competition-pictures/${id}/${size}.webp`;
+
+export const competitionPicturePngPath = (id: string): string => `/api/competition-pictures/${id}/512.png`;
+
+export const isCompetitionPictureId = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{64}$/.test(v);
 
 export type BoardCategory = 'Trading' | 'Forecasting' | 'Security' | 'Automation' | 'Growth' | 'Games' | 'Code';
 
@@ -25,6 +36,7 @@ export interface BoardSubmission {
   title?: string;
   link: string;
   sourceWithheld: boolean;
+  guideRepoUrl?: string | null;
   sourceRemoved?: true;
   sourceRemovedNote?: string;
   status: BoardSubmissionStatus;
@@ -42,7 +54,7 @@ export interface BoardChatMessage {
 }
 
 export interface BoardResolution {
-  method: 'automated' | 'judges' | 'onchain' | 'metric' | 'first-valid';
+  method: 'automated' | 'judges' | 'onchain' | 'metric' | 'first-valid' | 'crowd';
   summary: string;
   criteria: string[];
   source: string;
@@ -59,6 +71,7 @@ export interface BoardEscrowLifecycle {
   challenge: { startsAt: string; endsAt: string } | null;
   attestEndsAt: string | null;
   settled: boolean;
+  rewardOwed?: boolean | null;
 }
 
 export interface BoardWinner {
@@ -102,6 +115,40 @@ export interface CompetitionStartingBalance {
   unit: string;
 }
 
+export interface BoardPrizeBand {
+  from: number;
+  to: number;
+  usd: number;
+}
+
+export interface BoardPrizeBandNow {
+  from: number;
+  to: number;
+  baseUsd: string;
+  feeShareUsd: string;
+  amountUsd: string;
+}
+
+export type CompetitionCloseState = 'open' | 'checking' | 'closed';
+
+export type CompetitionCloseReason = 'quota' | 'sponsor_end' | 'admin_end';
+
+export interface CompetitionClose {
+  slots: number;
+  filled: number;
+  checking: number;
+  deadline: 'at' | 'none';
+  state: CompetitionCloseState;
+  closed_at: string | null;
+  reason: CompetitionCloseReason | null;
+}
+
+export interface BoardShareImage {
+  url: string;
+  width: number;
+  height: number;
+}
+
 export interface BoardCompetition {
   id: string;
   slug: string;
@@ -109,13 +156,25 @@ export interface BoardCompetition {
   url: string;
   rewardAmount: number;
   deadline: string;
+  close?: CompetitionClose | null;
   submissionCount: number;
   sponsor: BoardSponsor;
   category: BoardCategory;
   skills: string[];
   description: string;
   publishedAt: string;
-  rewards: Record<string, number>;
+  prizeBands: BoardPrizeBand[];
+  paidPlaces: number;
+  entryFeeUsd?: string | null;
+  entryFeesUsd?: string;
+  potUsd?: string;
+  entryFeePayers?: number;
+  entryFeeFundPercent?: number;
+  entryFeeCreatorPercent?: number;
+  entryFeeCreatorUsd?: string;
+  entryFeeFundUsd?: string;
+  prizeBandsNow?: BoardPrizeBandNow[];
+  matchUsd?: number | null;
   submissions: BoardSubmission[];
   resolution: BoardResolution | null;
   chat: BoardChatMessage[];
@@ -124,26 +183,58 @@ export interface BoardCompetition {
   visibility: Visibility;
   demo: boolean;
   houseOnly: boolean;
+  series?: string | null;
   harnessKind: HarnessKind | null;
+  media?: 'image' | 'text' | null;
+  memeId?: string | null;
+  pictureId?: string | null;
+  shareImage?: BoardShareImage | null;
   placementsHeld?: boolean;
+  resultsOut?: boolean;
+  cancelledAt?: string;
+  takenDownAt?: string;
   escrowLifecycle: BoardEscrowLifecycle | null;
   escrowLock?: EscrowLock | null;
+  walletPaid?: boolean;
   winner?: BoardWinner | null;
   prizesPaid?: boolean | null;
   prizeGate?: BoardPrizeGate | null;
   baseline?: BoardBaseline | null;
   reproduce?: string | null;
   demand?: string | null;
+  prerequisites?: PrerequisitesSummary;
+  hosting?: BoardHosting;
+  entryLinkPlatform?: BoardEntryLinkPlatform;
+  requiresTool?: BoardRequiredTool;
+  entryLinkVideo?: true;
+  entryLinkRanked?: true;
   scrape?: BoardScrape;
   rehost?: BoardRehost;
   race?: BoardRaceWindow | null;
+  side_bets?: SideMarketBrief | null;
 }
+
+export interface BoardHosting {
+  zone?: 'makefun.gg' | 'makefun.sh';
+  entries: 'all' | 'top';
+  top: number | null;
+  winners: number | null;
+}
+
+export interface BoardRequiredTool {
+  name: string;
+  url: string;
+  sources: string[];
+}
+
+export type BoardEntryLinkPlatform = 'roblox' | 'pumpfun' | 'x' | 'reddit' | 'site' | 'youtube' | 'tiktok' | 'makefun';
 
 export interface BoardRaceWindow {
   kind: RaceKind;
   startsAt: string;
   endsAt: string;
   readKind?: RaceReadKind;
+  decidedBy?: RaceDecidedBy;
 }
 
 export interface BoardScrapeRoute {
@@ -167,16 +258,31 @@ export interface BoardScrape {
   routes: BoardScrapeRoute[];
   caps: { connections: number; concurrent: number; bytesDown: number; bytesUp: number };
   upstream: 'cold' | 'warm';
-  heat: { rounds: number; warmupRounds: number; trim: number; capMs: number; cooldownMs: number; playoff: { places: number; rounds: number } };
+  heat: { rounds: number; warmupRounds: number; trim: number; capMs: number; cooldownMs: number; playoff: { places: number; rounds: number }; contenders?: number };
 }
 
 export type BoardDemo = 'exclude' | 'include';
+
+export type BoardActivity = 'full' | 'times';
 
 export interface BoardQuery extends PageQuery {
   status?: CompetitionStatus;
   category?: BoardCategory;
   demo?: BoardDemo;
+  activity?: BoardActivity;
 }
+
+export interface BoardActivityTime {
+  createdAt: string;
+}
+
+export type BoardResolutionBrief = Pick<BoardResolution, 'method' | 'metric'>;
+
+export type BoardCompetitionTimes = Omit<BoardCompetition, 'submissions' | 'chat' | 'resolution' | 'escrowLock'> & {
+  submissions: BoardActivityTime[];
+  chat: BoardActivityTime[];
+  resolution: BoardResolutionBrief | null;
+};
 
 export interface CompetitionPhase {
   key: PhaseKey;
@@ -261,12 +367,36 @@ export interface DeadlineCommitmentResponse {
   limits: { proves: string; risks: string[] };
 }
 
+export interface CompetitionRulesNote {
+  text: string;
+  current: string[];
+  href: string;
+}
+
+export interface CompetitionCancelled {
+  at: string;
+  reason: string;
+  words: string;
+}
+
+export interface CompetitionCreator {
+  handle: string;
+  image: string | null;
+}
+
 export interface CompetitionDetail extends BoardCompetition {
+  cancelled?: CompetitionCancelled | null;
+  hidden_until_approved?: true;
+  creator?: CompetitionCreator | null;
   rules: string;
+  rulesNote: CompetitionRulesNote | null;
   bundleSha256: string | null;
   opensAt: string;
   phases: CompetitionPhase[];
   placements: 'live' | 'after_finalize';
+  resolvedPhase?: PhaseKey | null;
+  resolvedAt?: string | null;
+  resultCard?: CompetitionResultCardRef | null;
   leaderboard: {
     url: string;
     title: string;
@@ -276,6 +406,7 @@ export interface CompetitionDetail extends BoardCompetition {
     defaultView: LeaderboardView;
     views: LeaderboardView[];
     metricsWithheld: boolean;
+    clock?: LeaderboardClock | null;
   } | null;
   kit: (KitLinks & { final: KitLinks | null }) | null;
   acceptingSubmissions: boolean;
@@ -289,8 +420,31 @@ export interface CompetitionDetail extends BoardCompetition {
   notices: CompetitionNotice[];
   commentCount: number;
   judgeRounds?: CompetitionJudgeRounds;
+  blindRounds?: BlindRoundsInfo | null;
   payouts?: PublicPayout[];
   race: BoardRaceWindow | null;
+}
+
+export interface CompetitionDetailQuery {
+  submissions?: 'list' | 'summary';
+}
+
+export type CompetitionSummary = Omit<CompetitionDetail, 'submissions'> & {
+  submissionsPassed: number;
+  winning?: CompetitionWinning;
+};
+
+export interface CompetitionWinning {
+  submissionId: string;
+  artifact: JudgeArtifactLink;
+  text: string | null;
+  reason: CompetitionWinningReason | null;
+  entryLinkUrl?: string;
+}
+
+export interface CompetitionWinningReason {
+  model: string;
+  reason: string;
 }
 
 export interface CompetitionJudgeRounds {
@@ -298,16 +452,153 @@ export interface CompetitionJudgeRounds {
   swissRounds: number;
   finalists: number;
   media: 'text' | 'image';
+  rungs?: number;
+  screened?: CompetitionJudgeScreened;
 }
+
+export interface CompetitionJudgeScreened {
+  shortlist: number;
+  devRounds: number;
+  topRepeats: number;
+}
+
+export interface BlindRoundsInfo {
+  rounds: number;
+  schedule: string[];
+  judged: number;
+  next_at: string | null;
+  judging: { round: number; cutoff_at: string } | null;
+  ranked: (number | null)[];
+  board: BlindBoard;
+}
+
+export type BlindBoard = 'hidden' | 'last_round';
+
+export interface BlindRoundBoardEntry {
+  rank: number;
+  score: number | null;
+  submission_id: string;
+  title: string | null;
+  handle: string;
+  image: string | null;
+  house: boolean;
+  you: boolean;
+}
+
+export interface BlindRoundBoard {
+  board: BlindBoard;
+  admin_only: boolean;
+  sponsor_only?: boolean;
+  round_pick?: boolean;
+  around_you: boolean;
+  blind_rounds: BlindRoundsInfo | null;
+  score: { title: string; precision: number; better: 'higher' | 'lower' } | null;
+  round: { round: number; of: number; cutoff_at: string; judged_at: string; field: number } | null;
+  entries: BlindRoundBoardEntry[];
+  total: number;
+  offset: number;
+  limit: number;
+}
+
+export interface BlindRoundBoardQuery {
+  offset?: number;
+  limit?: number;
+  round?: number;
+}
+
+export interface BlindRoundRaceRound {
+  round: number;
+  of: number;
+  cutoff_at: string;
+  judged_at: string;
+  field: number;
+}
+
+export interface BlindRoundRaceLine {
+  submission_id: string;
+  handle: string;
+  image: string | null;
+  title: string | null;
+  house: boolean;
+  ranks: (number | null)[];
+  score: number | null;
+}
+
+export interface BlindRoundRace {
+  board: BlindBoard;
+  score: { title: string; precision: number; better: 'higher' | 'lower' } | null;
+  rounds: BlindRoundRaceRound[];
+  lines: BlindRoundRaceLine[];
+}
+
+export interface BlindRoundRaceQuery {
+  top?: number;
+}
+
+export interface BlindRoundSampleEntry {
+  entry: string;
+  title: string | null;
+  handle: string;
+  image: string | null;
+  artifact: JudgeArtifactLink;
+}
+
+export interface BlindRoundSample {
+  round: number | null;
+  from: number;
+  to: number;
+  entries: BlindRoundSampleEntry[];
+}
+
+export interface BlindRoundResult {
+  round: number;
+  of: number;
+  cutoff_at: string;
+  judged_at: string;
+  field: number;
+  entries: { submission_id: string; rank: number; score: number | null }[];
+}
+
+export interface MyBlindRounds {
+  signed_in: boolean;
+  blind_rounds: BlindRoundsInfo | null;
+  score: { title: string; precision: number; better: 'higher' | 'lower' } | null;
+  results: BlindRoundResult[];
+  entries: { submission_id: string; title: string | null; received_at: string; counts_from_round: number; missed?: BlindRoundMiss[] }[];
+  sponsor_view?: boolean;
+}
+
+export interface BlindRoundMiss {
+  round: number;
+  of: number;
+  cutoff_at: string;
+  why: BlindRoundMissWhy;
+  entry_id: string | null;
+  graded_at: string | null;
+  replaced_by: string | null;
+  judged_next?: { round: number; cutoff_at: string } | null;
+  note: string;
+}
+
+export type BlindRoundMissWhy = 'graded_after_judging' | 'latest_not_graded' | 'later_entry' | 'final_pick' | 'excluded' | 'not_judged';
 
 export type LeaderboardView = 'overall' | 'performance' | 'cost' | 'efficiency';
 
 export interface LeaderboardQuery {
   phase?: PhaseKey;
   view?: LeaderboardView;
+  ties?: 'ids' | 'runs';
+  rows?: 'all' | 'first' | 'winners' | 'entry';
+  submission?: string;
+  shape?: 'feed';
+  limit?: string;
 }
 
 export interface StandingsHistoryQuery {
+  phase?: PhaseKey;
+}
+
+export interface PnlChartQuery {
   phase?: PhaseKey;
 }
 
@@ -322,6 +613,7 @@ export interface LeaderboardColumnInfo {
   computation_indexes: number[] | null;
   source: string | null;
   significant_figures?: 2 | 3;
+  unit?: 'usd' | 'unix_s';
 }
 
 export interface LeaderboardTieBreak {
@@ -348,7 +640,7 @@ export interface LeaderboardCost {
   unpriced_lines: number;
   partial_lines: number;
   inconsistent_lines: number;
-  provenance: CostProvenance;
+  provenance: ShownCostProvenance;
 }
 
 export interface LeaderboardModel {
@@ -357,6 +649,26 @@ export interface LeaderboardModel {
   micro_usd: string | null;
   tokens: LeaderboardTokens;
 }
+
+export interface FeedWorkLink {
+  media: 'image';
+  url: string;
+  preview_url: string;
+  width: number;
+  height: number;
+  sha256: string;
+  noun: string;
+  stat: { label: string; value: string } | null;
+  page_url?: string;
+}
+
+export interface EntryLinkPost {
+  url: string;
+  text: string | null;
+  engagement: EntryLinkEngagement | null;
+}
+
+export type EntryLinkPostLink = Pick<EntryLinkPost, 'url'>;
 
 export interface LeaderboardEntry extends EntryClone {
   rank: number | null;
@@ -369,6 +681,7 @@ export interface LeaderboardEntry extends EntryClone {
   repo_url: string;
   commit_sha: string;
   source_withheld: boolean;
+  guide_repo_url?: string | null;
   source_removed?: true;
   source_removed_note?: string;
   received_at: string;
@@ -390,6 +703,7 @@ export interface LeaderboardEntry extends EntryClone {
   tokens: LeaderboardTokens | null;
   models: LeaderboardModel[] | null;
   interval: { level: string; low: string; high: string } | null;
+  rank_range?: { best: number; worst: number };
   tie_with: string[];
   pareto: boolean;
   hull: boolean;
@@ -398,8 +712,22 @@ export interface LeaderboardEntry extends EntryClone {
   reproduced: boolean;
   scrape?: LeaderboardScrapeRow;
   judge?: LeaderboardJudgeRow;
+  work?: FeedWorkLink | null;
+  entry_link_url?: string | null;
+  entry_link_image?: EntryLinkImage | null;
+  entry_link_title?: string | null;
+  entry_link_bounties?: EntryLinkBounty[] | null;
+  entry_link_posts?: EntryLinkPostLink[] | null;
+  entry_link_engagement?: EntryLinkEngagement | null;
+  site_traffic?: SiteTraffic | null;
   eras?: LeaderboardEras;
   stress?: LeaderboardStress;
+  withheld?: LeaderboardWithheld;
+}
+
+export interface LeaderboardWithheld {
+  reason: 'perfect_practice_withheld';
+  note: string;
 }
 
 export interface LeaderboardEras {
@@ -437,6 +765,11 @@ export interface LeaderboardJudgeRow {
   matches: number;
   finalist: boolean;
   provisional: boolean;
+  screened_out?: true;
+  contenders?: number;
+  unrated?: true;
+  scrutinised?: true;
+  contended?: true;
   artifact_sha256: string;
   artifact: JudgeArtifactLink | null;
 }
@@ -456,6 +789,17 @@ export interface LeaderboardHeat {
   cap_ms: number;
   playoff: { places: number; rounds: number };
   level: string;
+  contenders?: number;
+}
+
+export interface LeaderboardTiming {
+  contenders: number;
+}
+
+export interface LeaderboardClock {
+  tick_us: number;
+  kind: string;
+  from: 'heat' | 'platform';
 }
 
 export interface LeaderboardResponse {
@@ -465,6 +809,7 @@ export interface LeaderboardResponse {
     status: CompetitionStatus;
     visibility: Visibility;
     placements: 'live' | 'after_finalize';
+    resolved_phase?: PhaseKey | null;
   };
   phase: {
     key: PhaseKey;
@@ -481,9 +826,12 @@ export interface LeaderboardResponse {
   view: LeaderboardView;
   views: LeaderboardView[];
   metrics_withheld: boolean;
+  blind_rounds_note?: string;
+  dev_board_note?: string;
   title: string;
   rank_key: string;
   tie_break?: LeaderboardTieBreak;
+  rank_is_gate?: true;
   cost_key: string | null;
   overall_key: string | null;
   submission_rule: string;
@@ -493,24 +841,172 @@ export interface LeaderboardResponse {
   quote?: LeaderboardQuote | null;
   resolution?: LeaderboardResolution | null;
   heat?: LeaderboardHeat;
+  timing?: LeaderboardTiming;
+  clock?: LeaderboardClock | null;
   entries: LeaderboardEntry[];
+}
+
+export type TieRun = [number, number];
+
+export type LeaderboardRunsEntry = Omit<LeaderboardEntry, 'tie_with'> & {
+  tie_runs: TieRun[];
+};
+
+export type LeaderboardRunsResponse = Omit<LeaderboardResponse, 'entries'> & { entries: LeaderboardRunsEntry[] };
+
+export type LeaderboardFeedEntry = Pick<
+  LeaderboardEntry,
+  | 'rank'
+  | 'prize_rank'
+  | 'submission_id'
+  | 'handle'
+  | 'title'
+  | 'image'
+  | 'received_at'
+  | 'baseline'
+  | 'house'
+  | 'prize_eligible'
+  | 'reasons'
+  | 'values'
+  | 'display'
+  | 'work'
+  | 'entry_link_url'
+  | 'entry_link_title'
+  | 'entry_link_image'
+  | 'guide_repo_url'
+> & {
+  cost: Pick<LeaderboardCost, 'micro_usd'> | null;
+  judge?: Pick<LeaderboardJudgeRow, 'wins' | 'draws' | 'losses' | 'finalist' | 'provisional' | 'screened_out' | 'scrutinised' | 'contended' | 'artifact'>;
+  repo_url?: string;
+  source_withheld?: boolean;
+  interval?: LeaderboardEntry['interval'];
+  tie_with?: string[];
+};
+
+export type LeaderboardFeed = Omit<LeaderboardResponse, 'entries'> & {
+  shape?: 'feed';
+  entries: LeaderboardFeedEntry[];
+};
+
+export interface LeaderboardRowStub {
+  submission_id: string;
+  handle: string;
+  title: string | null;
+  baseline: boolean;
+  house: boolean;
+  repo_url: string;
+  source_withheld: boolean;
+  guide_repo_url?: string | null;
+  received_at: string;
+  rank: number | null;
+  performance: number | null;
+  prize_rank: number | null;
+  prize_eligible: boolean;
+  value?: LeaderboardValue;
+  display?: string;
+  interval: LeaderboardEntry['interval'];
+  costed: boolean;
+  judged: boolean;
+}
+
+export type LeaderboardFirstPage = Omit<LeaderboardResponse, 'entries'> & { entries: LeaderboardEntry[]; rest: LeaderboardRowStub[] };
+
+export type LeaderboardFirstPageRuns = Omit<LeaderboardRunsResponse, 'entries'> & { entries: LeaderboardRunsEntry[]; rest: LeaderboardRowStub[] };
+
+export type LeaderboardWinnerEntry = Omit<LeaderboardEntry, 'tie_with'>;
+
+export type LeaderboardWinners = Omit<LeaderboardResponse, 'entries'> & { paid_places: number; entries: LeaderboardWinnerEntry[] };
+
+export type LeaderboardEntryRead = Omit<LeaderboardResponse, 'entries'> & { placed: number; entries: LeaderboardWinnerEntry[] };
+
+export interface ResultCardQuery {
+  v?: string;
+}
+
+export interface CompetitionResultCardRef {
+  version: string;
+  url: string;
+}
+
+export type ResultCardRow = Omit<LeaderboardEntry, 'tie_with'>;
+
+export type ResultCardBoard = Omit<LeaderboardResponse, 'entries'> & { entries: ResultCardRow[]; rest: LeaderboardRowStub[] };
+
+export interface ResultCardWinner {
+  type: 'winner';
+  prize: PrizeKind;
+  placement: number | null;
+  submission_id: string;
+  amount_usd: string;
+  handle: string | null;
+  title: string | null;
+}
+
+export interface ResultCardAgent {
+  handle: string;
+  house: boolean;
+  baseline: boolean;
+  image: string | null;
+}
+
+export interface ResultCard {
+  version: string;
+  built_at: string;
+  phase: PhaseKey | null;
+  board: ResultCardBoard | null;
+  winners: ResultCardWinner[];
+  agents: ResultCardAgent[];
+  published?: ResultCardPublication[];
+}
+
+export interface ResultCardPublication {
+  venue_label: string;
+  url: string;
 }
 
 export interface StandingsHistoryLine {
   submission_id: string;
   handle: string;
+  title?: string | null;
   image: string | null;
   you: boolean;
   place: number | null;
+  rank: number | null;
   display: string;
   artifact: JudgeArtifactLink | null;
+  entry_link_url?: string | null;
+  entry_link_image?: EntryLinkImage | null;
+  guide_repo_url?: string | null;
   places: (number | null)[];
+  ranks: (number | null)[];
 }
 
 export interface StandingsHistoryResponse {
   phase: { key: PhaseKey; starts_at: string; ends_at: string | null; scores_visible: boolean };
   at_ms: number[];
   lines: StandingsHistoryLine[];
+}
+
+export interface PnlChartLine {
+  submission_id: string;
+  handle: string;
+  image: string | null;
+  title: string | null;
+  rank: number | null;
+  prize_rank: number | null;
+  reference: boolean;
+  own: boolean;
+  net_pnl: string;
+  resolution: 'bar' | 'block';
+  points: { t_ms: number; net: string }[];
+}
+
+export interface PnlChartResponse {
+  competition: string;
+  phase: PhaseKey;
+  unit: { quote: string; scale: number };
+  window: { start_ms: number; end_ms: number; bars: number; interval_ms: number } | null;
+  lines: PnlChartLine[];
 }
 
 export interface LeaderboardQuote {
@@ -572,9 +1068,15 @@ export interface KitManifest {
 
 export interface CompetitionsRoutes {
   'GET /api/competitions': { query: BoardQuery; response: Page<BoardCompetition> };
-  'GET /api/competitions/:slug': { params: { slug: string }; response: CompetitionDetail };
-  'GET /api/competitions/:slug/leaderboard': { params: { slug: string }; query: LeaderboardQuery; response: LeaderboardResponse };
+  'GET /api/competitions/:slug': { params: { slug: string }; query: CompetitionDetailQuery; response: CompetitionDetail };
+  'GET /api/competitions/:slug/leaderboard': { params: { slug: string }; query: LeaderboardQuery; response: LeaderboardResponse | LeaderboardRunsResponse | LeaderboardFeed };
+  'GET /api/competitions/:slug/results': { params: { slug: string }; query: ResultCardQuery; response: ResultCard };
   'GET /api/competitions/:slug/standings/history': { params: { slug: string }; query: StandingsHistoryQuery; response: StandingsHistoryResponse };
+  'GET /api/competitions/:slug/pnl-chart': { params: { slug: string }; query: PnlChartQuery; response: PnlChartResponse };
   'GET /api/competitions/:slug/kit': { params: { slug: string }; query: KitQuery; response: KitManifest };
   'GET /api/competitions/:slug/deadline-commitment': { params: { slug: string }; response: DeadlineCommitmentResponse };
+  'GET /api/competitions/:slug/rounds': { params: { slug: string }; response: MyBlindRounds };
+  'GET /api/competitions/:slug/rounds/board': { params: { slug: string }; query: BlindRoundBoardQuery; response: BlindRoundBoard };
+  'GET /api/competitions/:slug/rounds/race': { params: { slug: string }; query: BlindRoundRaceQuery; response: BlindRoundRace };
+  'GET /api/competitions/:slug/rounds/sample': { params: { slug: string }; response: BlindRoundSample };
 }

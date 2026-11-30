@@ -21,10 +21,6 @@ export interface PublicPayout {
         explorer_url: string;
         text_view_url: string;
     } | null;
-    solution: {
-        repo_url: string;
-        commit_sha: string;
-    } | null;
 }
 export interface PayoutTally {
     transfers: number;

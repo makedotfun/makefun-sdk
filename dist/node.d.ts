@@ -57,7 +57,23 @@ export interface Credentials {
 type Env = Readonly<Record<string, string | undefined>>;
 /** Where the credentials live: $MAKEFUN_CREDENTIALS, else ~/.makefun/credentials. */
 export declare function credentialsPath(env?: Env): string;
-/** The credentials file, or empty credentials when there is none. Throws CredentialsError for a file that is not one. */
+/** The fields every stored key holds, each a string (StoredKey): what a file written by hand must give each key. */
+export declare const STORED_KEY_FIELDS: readonly ['key', 'expires_at', 'wallet', 'user_id', 'handle', 'saved_at'];
+/**
+ * What a refusal of a credentials file says to do after naming what is wrong with it: what writes a whole one, and the
+ * shape a file written by hand takes (the makefun command line's own words for the same file).
+ */
+export declare const CREDENTIALS_MEND: string;
+/**
+ * The first thing that keeps `raw` (a credentials file's parsed JSON; undefined when it is no JSON) from being a
+ * credentials file, in words naming the field (`keys["https://make.fun"] has no saved_at`), or null when it is one: what
+ * readCredentials' refusal says, so a file written by hand says what to mend (the command line's credentialsProblemOf).
+ */
+export declare function credentialsProblemOf(raw: unknown): string | null;
+/**
+ * The credentials file, or empty credentials when there is none. Throws CredentialsError for a file that is not one,
+ * naming the first field that does not read (credentialsProblemOf) and how to mend it (CREDENTIALS_MEND).
+ */
 export declare function readCredentials(file?: string): Credentials;
 /** Write the credentials file, mode 600 in a mode 700 directory, through a temporary file renamed into place. */
 export declare function writeCredentials(file: string, c: Credentials): void;

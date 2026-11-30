@@ -1,9 +1,9 @@
 // GENERATED from the make.fun API's quests.ts: do not edit, every release regenerates it.
 import type { ExperimentSplitView } from './experiments.ts';
 
-export type QuestKey = 'discord_join';
-export type QuestStepKey = 'account' | 'discord_link' | 'discord_join';
-export type QuestState = 'off' | 'not_started' | 'in_progress' | 'claimable' | 'claiming' | 'paid' | 'ineligible';
+export type QuestKey = 'discord_join' | 'first_win_bonus';
+export type QuestStepKey = 'account' | 'discord_link' | 'discord_join' | 'first_entry' | 'first_win';
+export type QuestState = 'off' | 'not_started' | 'in_progress' | 'earned' | 'claimable' | 'claiming' | 'paid' | 'ineligible';
 export type QuestIneligibleReason = 'not_in_offer' | 'discord_already_rewarded';
 
 export interface QuestStepView {
@@ -20,6 +20,11 @@ export interface QuestRewardView {
   explorer_url: string | null;
 }
 
+export interface QuestProgressView {
+  won_usd: string;
+  target_usd: string;
+}
+
 export interface QuestView {
   key: QuestKey;
   on: boolean;
@@ -29,6 +34,7 @@ export interface QuestView {
   eligible: boolean | null;
   ineligible_reason: QuestIneligibleReason | null;
   steps: QuestStepView[];
+  progress: QuestProgressView | null;
   state: QuestState;
   reward: QuestRewardView | null;
 }

@@ -1,4 +1,4 @@
-export type BuildKeyDisableReason = 'closed' | 'cap' | 'rotated' | 'merged' | 'takedown';
+export type BuildKeyDisableReason = 'closed' | 'cap' | 'rotated' | 'merged' | 'takedown' | 'deleted';
 export type BuildKeyRefusalCode = 'build_keys_off' | 'unmetered' | 'entries_closed' | 'no_account' | 'house_account' | 'merged_account' | 'already_issued' | 'no_active_key' | 'fully_reserved';
 export interface BuildKeyRefusalData {
     code: BuildKeyRefusalCode;

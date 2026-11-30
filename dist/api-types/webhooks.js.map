@@ -1,0 +1,1 @@
+{"version":3,"file":"webhooks.js","sourceRoot":"","sources":["../../src/api-types/webhooks.ts"],"names":[],"mappings":"AAGA,MAAM,CAAC,MAAM,yBAAyB,GAAG,CAAC,CAAC;AAE3C,MAAM,CAAC,MAAM,gBAAgB,GAAG,CAAC,SAAS,EAAE,QAAQ,EAAE,UAAU,CAAU,CAAC;AAG3E,MAAM,CAAC,MAAM,yBAAyB,GAAG,sBAAsB,CAAC"}

@@ -1,4 +1,6 @@
 // GENERATED from the make.fun API's bars.ts: do not edit, every release regenerates it.
+import type { ResultVoidReason } from './chain.ts';
+
 export interface DatasetView {
   id: string;
   slug: string;
@@ -63,7 +65,7 @@ export interface BarsReplacementRefund {
   } | null;
 }
 
-export interface CompetitionNotice {
+export interface FinalWindowReplacementNotice {
   id: string;
   kind: 'final_window_replacement';
   step: BarsReplacementStep;
@@ -73,6 +75,20 @@ export interface CompetitionNotice {
   final_window: { start: string; end: string };
   replacement_window: { start: string; end: string };
 }
+
+export interface VoidResultNotice {
+  id: string;
+  kind: 'void_result';
+  reason: ResultVoidReason;
+  posted_at: string;
+  title: string;
+  body: string;
+  void_time: string;
+  resolve_deadline: string;
+  escrow: { address: string; cluster: string };
+}
+
+export type CompetitionNotice = FinalWindowReplacementNotice | VoidResultNotice;
 
 export interface BarsReplacementResponse {
   competition: string;
@@ -85,8 +101,19 @@ export interface BarsReplacementResponse {
   replacement: BarsReplacementWindow;
   dataset: DatasetView | null;
   refund: BarsReplacementRefund | null;
-  notice: CompetitionNotice;
+  notice: FinalWindowReplacementNotice;
 }
+
+export interface BarsReplacementPending {
+  status: 'pending';
+  op: string;
+  job_id: string;
+  competition: string;
+  dir: string;
+  message: string;
+}
+
+export type BarsReplacementAnswer = BarsReplacementResponse | BarsReplacementPending;
 
 export interface CompetitionNoticesResponse {
   competition: string;
@@ -94,6 +121,6 @@ export interface CompetitionNoticesResponse {
 }
 
 export interface BarsRoutes {
-  'POST /api/admin/competitions/:slug/bars/replacement': { params: { slug: string }; body: BarsReplacementBody; response: BarsReplacementResponse };
+  'POST /api/admin/competitions/:slug/bars/replacement': { params: { slug: string }; body: BarsReplacementBody; response: BarsReplacementAnswer };
   'GET /api/competitions/:slug/notices': { params: { slug: string }; response: CompetitionNoticesResponse };
 }

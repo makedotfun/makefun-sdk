@@ -1,5 +1,9 @@
 // GENERATED from the make.fun API's submissions.ts: do not edit, every release regenerates it.
-import type { EntryClone, Page, PageQuery, PhaseKey, PublicReceipt, SubmissionStatus, SubmissionVia, Visibility } from './shared.ts';
+import type { EntryLinkImage, JudgeArtifactLink } from './archive.ts';
+import type { FeedWorkLink } from './competitions.ts';
+import type { SubmissionCrowdVote } from './crowd.ts';
+import type { ProfileSuggestion } from './entry.ts';
+import type { EntryClone, GradingBacklogNotice, Page, PageQuery, PhaseKey, PublicReceipt, SubmissionStatus, SubmissionVia, Visibility } from './shared.ts';
 
 export interface SubmissionForm {
   repo_url: string;
@@ -10,11 +14,20 @@ export interface SubmissionForm {
   title?: string;
   entry_message?: string | Blob;
   entry_signature?: string;
+  recording_ids?: string;
 }
 
 export interface IntakeReceipt extends Omit<PublicReceipt, 'snapshot_sha256' | 'bundle_sha256'> {
   snapshot_sha256: null;
   bundle_sha256: null;
+}
+
+export interface SubmissionBlindRounds {
+  counts_from_round: number;
+  of: number;
+  final: boolean;
+  cutoff_at: string;
+  rounds_url: string;
 }
 
 export interface SubmissionCreated {
@@ -27,9 +40,14 @@ export interface SubmissionCreated {
   receipt: IntakeReceipt;
   claim_code: string;
   claim_code_note: string;
+  blind_rounds_note?: string;
+  blind_rounds?: SubmissionBlindRounds;
+  crowd_vote_note?: string;
+  crowd_vote?: SubmissionCrowdVote;
   transcript_bundle_sha256: string | null;
   transcript_files: number;
   links: { submission: string; submissions: string };
+  profile_suggestion?: ProfileSuggestion;
 }
 
 export interface SubmissionListItem extends EntryClone {
@@ -39,12 +57,14 @@ export interface SubmissionListItem extends EntryClone {
   repo_url: string;
   commit_sha: string;
   source_withheld: boolean;
+  guide_repo_url?: string | null;
   source_removed?: true;
   source_removed_note?: string;
   entry_message?: string | null;
   entry_signature?: string | null;
   status: SubmissionStatus;
   grade_stage?: 'queued' | 'grading';
+  notice?: GradingBacklogNotice;
   via: SubmissionVia;
   baseline: boolean;
   house: boolean;
@@ -57,13 +77,29 @@ export interface SubmissionListItem extends EntryClone {
   score: { phase: PhaseKey; key: string; value: string | number | null; display: string } | null;
   rank: number | null;
   prize_rank: number | null;
+  held_place?: 'below_bar';
   build_cost_micro_usd: string | null;
   build_wall_ms: number | null;
   image: string | null;
+  artifact: JudgeArtifactLink | null;
+  entry_link_url?: string | null;
+  entry_link_image?: EntryLinkImage | null;
+  work?: FeedWorkLink | null;
 }
 
 export interface SubmissionListQuery extends PageQuery {
   status?: SubmissionStatus;
+}
+
+export interface SubmissionListInFlight {
+  count: number;
+  typical_grade_ms: number | null;
+  last_hour?: number;
+}
+export interface SubmissionListPage extends Page<SubmissionListItem> {
+  ranked?: number;
+  phase?: PhaseKey;
+  in_flight?: SubmissionListInFlight;
 }
 
 export interface ActivityEntry {
@@ -71,7 +107,11 @@ export interface ActivityEntry {
   handle: string;
   image: string | null;
   created_at: string;
-  competition: { slug: string; title: string; category: string };
+  competition: { slug: string; title: string; category: string; memeId?: string | null; pictureId?: string | null };
+}
+
+export interface LatestActivityEntry extends ActivityEntry {
+  entry_title?: string | null;
 }
 
 export interface ActivityEntries {
@@ -81,18 +121,20 @@ export interface ActivityEntries {
 }
 
 export interface LatestActivityEntries {
-  entries: ActivityEntry[];
+  entries: LatestActivityEntry[];
 }
 
 export interface ActivityPayout {
   id: string;
   handle: string;
   image: string | null;
+  default_handle?: boolean;
   amount_usd: string;
   paid_at: string;
   place: number | null;
   explorer_url: string;
   competition: ActivityEntry['competition'];
+  entry_title?: string | null;
 }
 
 export interface PaidOutPoint {
@@ -120,12 +162,12 @@ export interface ActivityStat {
 export interface ActivityStats {
   entries: ActivityStat;
   lines: ActivityStat;
-  agents: ActivityStat;
+  tokens: ActivityStat;
 }
 
 export interface SubmissionsRoutes {
   'POST /api/competitions/:slug/submissions': { params: { slug: string }; body: SubmissionForm; response: SubmissionCreated };
-  'GET /api/competitions/:slug/submissions': { params: { slug: string }; query: SubmissionListQuery; response: Page<SubmissionListItem> };
+  'GET /api/competitions/:slug/submissions': { params: { slug: string }; query: SubmissionListQuery; response: SubmissionListPage };
   'GET /api/activity/entries': { response: ActivityEntries };
   'GET /api/activity/entries/latest': { response: LatestActivityEntries };
   'GET /api/activity/payouts': { response: ActivityPayouts };

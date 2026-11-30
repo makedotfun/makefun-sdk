@@ -1,20 +1,25 @@
+import type { ResultVoidReason } from './chain.js';
 import type { ContactChannel } from './community.js';
 import type { BoardCategory } from './competitions.js';
-import type { PageQuery, PhaseKey } from './shared.js';
-export declare const NOTIFICATION_KINDS: readonly ['new_contest', 'ranked', 'rank_up', 'took_lead', 'overtaken', 'dethroned', 'contest_ended', 'winners_selected', 'won', 'prize_ready', 'referral_approved', 'referral_paid', 'proposal_setup', 'entry_secret_held', 'entry_liked'];
+import type { PageQuery, PhaseKey, PrizeKind } from './shared.js';
+export declare const NOTIFICATION_KINDS: readonly ['new_contest', 'ranked', 'rank_up', 'took_lead', 'overtaken', 'dethroned', 'contest_ended', 'winners_selected', 'won', 'prize_ready', 'referral_approved', 'referral_paid', 'proposal_setup', 'entry_secret_held', 'entry_liked', 'distinct_entrant_held', 'reward_paid', 'grant', 'announcement', 'participation', 'bounty_end', 'bounty_no_result', 'round_judged', 'reward_earned'];
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
+export declare const BOUNTY_END_NOTICES: readonly ['result_posted', 'returned', 'final_held', 'unfunded_delete'];
+export type BountyEndNotice = (typeof BOUNTY_END_NOTICES)[number];
 export declare const RANK_KINDS: readonly ["ranked", "rank_up", "took_lead", "overtaken", "dethroned"];
 export type RankKind = (typeof RANK_KINDS)[number];
 export declare const RESULT_KINDS: readonly ["winners_selected", "won"];
 export type ResultKind = (typeof RESULT_KINDS)[number];
-export declare const ACCOUNT_KINDS: readonly ["referral_approved", "referral_paid"];
+export declare const ACCOUNT_KINDS: readonly ["referral_approved", "referral_paid", "grant", "announcement", "reward_earned"];
 export type AccountKind = (typeof ACCOUNT_KINDS)[number];
+export declare const GRANT_NOTICE_STATES: readonly ['granted', 'expiring', 'expired', 'paid'];
+export type GrantNoticeState = (typeof GRANT_NOTICE_STATES)[number];
 export declare const NOTIFICATION_TOPICS: readonly ['new_contests', 'results', 'rewards'];
 export type NotificationTopic = (typeof NOTIFICATION_TOPICS)[number];
 export declare const TOPIC_KINDS: {
     readonly new_contests: readonly ["new_contest"];
     readonly results: readonly ["winners_selected", "won"];
-    readonly rewards: readonly ["prize_ready", "referral_approved", "referral_paid"];
+    readonly rewards: readonly ["prize_ready", "referral_approved", "referral_paid", "reward_paid", "grant"];
 };
 export declare function topicOf(kind: NotificationKind): NotificationTopic | null;
 export declare const OUTBOUND_KINDS: readonly NotificationKind[];
@@ -22,29 +27,68 @@ export declare const CONTACT_OUTBOUND_CHANNELS: readonly ['email', 'sms'];
 export type ContactOutboundChannel = (typeof CONTACT_OUTBOUND_CHANNELS)[number];
 export declare const OUTBOUND_CHANNELS: readonly ["email", "sms", "discord"];
 export type OutboundChannel = (typeof OUTBOUND_CHANNELS)[number];
-export declare const DISCORD_KINDS: readonly ["referral_approved"];
+export declare const DISCORD_KINDS: readonly ["referral_approved", "reward_paid"];
 export declare function channelCarries(channel: OutboundChannel, kind: NotificationKind): boolean;
 export declare const topicsOn: (channel: OutboundChannel) => NotificationTopic[];
 export declare const contactChannelOf: (channel: ContactOutboundChannel) => ContactChannel;
 export declare const outboundChannelOf: (channel: ContactChannel) => ContactOutboundChannel;
 export declare const SUPPRESSION_REASONS: readonly ['bounce', 'complaint', 'stop'];
 export type SuppressionReason = (typeof SUPPRESSION_REASONS)[number];
-export type NotificationSecretProvider = 'anthropic' | 'openai' | 'google';
+export type NotificationSecretProvider = 'anthropic' | 'openai' | 'google' | 'openrouter';
 export interface NotificationCompetition {
     slug: string;
     title: string;
 }
+export interface NotificationQuota {
+    slots: number;
+}
+export interface NotificationWalletShort {
+    linked: boolean;
+    tokens: string | null;
+    token: string | null;
+    sol: string | null;
+}
 export interface NotificationData {
     rank?: number;
     previous_rank?: number | null;
+    quota?: NotificationQuota;
     entrants?: number;
     by_handle?: string | null;
     placement?: number | null;
     prize_usd?: string | null;
     previous_prize_usd?: string | null;
     submission_id?: string;
+    appeal_until?: string;
     payout_id?: string;
-    prize?: 'placement' | 'efficiency';
+    competition_id?: string;
+    place?: number | null;
+    field_size?: number;
+    round?: number;
+    round_of?: number;
+    cutoff_at?: string;
+    score?: number;
+    score_title?: string;
+    score_precision?: number;
+    tier?: number;
+    reward_id?: string;
+    quest_key?: string;
+    amount_base_units?: string;
+    total_base_units?: string;
+    competition_slug?: string;
+    amount_usd?: string;
+    end?: BountyEndNotice;
+    challenge_until?: string | null;
+    whole?: boolean;
+    held_since?: string;
+    resolve_by?: string | null;
+    delete_at?: string;
+    wallet_short?: NotificationWalletShort | null;
+    fee_paid?: boolean;
+    void_reason?: ResultVoidReason;
+    claim_from?: string | null;
+    explorer_url?: string;
+    dm?: boolean;
+    prize?: PrizeKind;
     claim_deadline?: string | null;
     settled?: boolean;
     proposal_id?: string;
@@ -56,6 +100,7 @@ export interface NotificationData {
     };
     rules?: 'kept' | 'replaced';
     funded?: boolean;
+    set_by?: 'service';
     phase?: PhaseKey;
     providers?: NotificationSecretProvider[];
     held_until?: string | null;
@@ -63,11 +108,25 @@ export interface NotificationData {
     deadline?: string | null;
     usd?: string;
     quest_usd?: string;
+    participation_usd?: string;
+    creator_fee_usd?: string;
     count?: number;
     reward_ids?: string[];
     signature?: string | null;
     likes?: number;
     liked_by?: string | null;
+    grant_id?: string;
+    state?: GrantNoticeState;
+    token?: string;
+    amount?: string;
+    reason?: string;
+    expires_at?: string | null;
+    icon?: string;
+    announcement_id?: string;
+    title?: string;
+    body?: string;
+    url?: string;
+    image?: string;
 }
 export interface NotificationItem {
     id: string;
@@ -77,6 +136,8 @@ export interface NotificationItem {
     url: string;
     competition: NotificationCompetition | null;
     data: NotificationData;
+    icon: string | null;
+    image: string | null;
     created_at: string;
     read: boolean;
 }
@@ -151,6 +212,8 @@ export interface WebPushPayload {
         dir: 'ltr';
         silent: false;
         app_badge: string;
+        icon?: string;
+        image?: string;
         data: {
             id: string;
             kind: NotificationKind;

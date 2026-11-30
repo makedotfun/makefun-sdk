@@ -5,7 +5,7 @@ export type SolanaCluster = 'localnet' | 'devnet' | 'mainnet';
 
 export type EscrowStatus = 'open' | 'challengeable' | 'disputed' | 'claimable' | 'frozen' | 'closed';
 
-export type PrizeLeafStatus = 'claimable' | 'requested' | 'held' | 'claimed' | 'refunded';
+export type PrizeLeafStatus = 'claimable' | 'requested' | 'held' | 'claimed' | 'refunded' | 'rerouted';
 
 export type HoldReason = 'sanctions' | 'geo' | 'tax_form_required' | 'review';
 
@@ -16,6 +16,8 @@ export interface HoldReasonCodes {
   review: 4;
 }
 
+export type CheckHold = HoldReason | 'handed_over';
+
 export type PayoutRail = 'manual' | 'onchain';
 
 export type SettleOutcome = 'undisputed' | 'upheld' | 'overturned' | 'no_quorum';
@@ -24,6 +26,7 @@ export type ChainEventName =
   | 'EscrowOpened'
   | 'EscrowFunded'
   | 'EntriesCommitted'
+  | 'ClosedEarly'
   | 'ResultPosted'
   | 'Challenged'
   | 'Attested'
@@ -33,6 +36,7 @@ export type ChainEventName =
   | 'Claimed'
   | 'HoldPlaced'
   | 'HoldReleased'
+  | 'HeldReclaimed'
   | 'Refunded'
   | 'ReceiptClosed'
   | 'ChallengeClosed'
@@ -76,6 +80,8 @@ export interface EscrowDeadlines {
   attest_deadline: string | null;
   claim_deadline: string | null;
   hard_deadline: string;
+  early_close?: boolean;
+  closed_early_at?: string | null;
 }
 
 export interface EscrowTxs {
@@ -197,7 +203,7 @@ export interface EscrowOpenResponse {
   mode: 'opened' | 'proposal';
   escrow: EscrowView;
   rules: EscrowRulesT;
-  commit_entries: { job_id: string; runs_at: string };
+  commit_entries: { job_id: string; runs_at: string } | null;
   open_tx: { signature: string; explorer: string } | null;
   proposal: EscrowProposalT | null;
   checks: EscrowOpenCheckT[];
@@ -248,16 +254,21 @@ export interface ResultStandingT {
 export type ResultExclusionReason =
   | 'house'
   | 'baseline'
+  | 'identical_text'
+  | 'identical_image'
   | 'identical_behaviour'
   | 'duplicate_snapshot'
   | 'cancelled'
   | 'rejected'
   | 'superseded'
   | 'below_baseline'
+  | 'below_bar'
   | 'ineligible'
   | 'run_failed'
   | 'nondeterministic'
-  | 'dev_unprofitable';
+  | 'dev_unprofitable'
+  | 'below_practice_floor'
+  | 'not_contender';
 
 export interface ResultExclusionT {
   submission_id: string;
@@ -266,10 +277,34 @@ export interface ResultExclusionT {
 
 export interface PayoutAwardT {
   payout_id: string;
-  submission_id: string;
+  submission_id: string | null;
   place: number | null;
   claim_id: string | null;
   amount_base_units: string;
+}
+
+export interface ResultEntryFeePaymentT {
+  payment_id: string;
+  signature: string;
+  amount_base_units: string;
+  fund_base_units?: string;
+  creator_base_units?: string;
+}
+
+export interface ResultEntryFeeSurplusT {
+  surplus_id: string;
+  signature: string;
+  amount_base_units: string;
+}
+
+export interface ResultEntryFeesT {
+  amount_base_units: string;
+  total_base_units: string;
+  fund_base_units?: string;
+  creator_base_units?: string;
+  payments: ResultEntryFeePaymentT[];
+  refunded: boolean;
+  surplus?: ResultEntryFeeSurplusT[];
 }
 
 export interface PayoutLeafT {
@@ -297,6 +332,12 @@ export interface ResultVerdictT {
   verdict_sha256: string;
 }
 
+export type ResultVoidReason = 'final_unpublished' | 'replacement_rejected';
+
+export interface ResultVoidT {
+  reason: ResultVoidReason;
+}
+
 export interface ResultDocumentT {
   schema: ResultSchema;
   competition: { id: string; slug: string };
@@ -313,6 +354,8 @@ export interface ResultDocumentT {
   unawarded: ResultUnawardedT[];
   offchain_prizes: ResultOffchainPrizeT[];
   verdicts: ResultVerdictT[];
+  entry_fees?: ResultEntryFeesT;
+  void?: ResultVoidT;
   mint: string;
   decimals: number;
   total: string;

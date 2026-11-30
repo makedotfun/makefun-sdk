@@ -1,5 +1,5 @@
 // GENERATED from the make.fun API's build-key.ts: do not edit, every release regenerates it.
-export type BuildKeyDisableReason = 'closed' | 'cap' | 'rotated' | 'merged' | 'takedown';
+export type BuildKeyDisableReason = 'closed' | 'cap' | 'rotated' | 'merged' | 'takedown' | 'deleted';
 
 export type BuildKeyRefusalCode =
   | 'build_keys_off'

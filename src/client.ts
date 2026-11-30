@@ -13,24 +13,48 @@
 // Every answer's rate headers (RateLimit-Policy and RateLimit, X-RateLimit-*) are read into client.budget, null when
 // an answer carries none or came from a cache (Age > 0: the draft's §7.3 says to ignore them there). A refusal is
 // thrown as the most specific error in ./errors.ts. 429 and 503 are retried, up to maxRetries times: after the
-// server's Retry-After (or a 429 body's retry_after) when it names one, else after an exponential backoff with full
-// jitter. GET and HEAD are retried on both, and when the network fails; a write only on 429, which the budget refuses
-// before any handler runs, so nothing was written. A wait longer than maxRetryDelayMs (a day's quota spent) is not
-// waited out: the error is thrown at once, its retryAfter saying how long.
+// server's Retry-After (or the body's retry_after of a 429 or of the site's own 503) when it names one, else after an
+// exponential backoff with full jitter. GET and HEAD are retried on both, and when the network fails; a write only on
+// 429, which the budget refuses before any handler runs, and on the site's own 503 (ServiceUnavailableError: the
+// maintenance page, which answers in the site's place, or a request paused under load or answered before it reached
+// the database), so nothing was written. A wait longer than maxRetryDelayMs (a day's quota spent) is not waited out:
+// the error is thrown at once, its retryAfter saying how long.
+//
+// An entry's owner may read a board before the site has built their own rows. The site then answers 200 with the
+// public body standing in, marked X-Board-Owner-Pending: 1 with a Retry-After. That body withholds the owner's own
+// source and rounds their score. A GET or HEAD that gets one waits out the Retry-After (at most
+// OWNER_PENDING_WAIT_MAX_MS) and is sent once more, and the second answer is the one handed back. If the second ask
+// fails, the stand-in is handed back. An answer that is still a stand-in is never passed off as the owner's own:
+// isOwnerPending(answer) says so of a parsed answer or a raw Response, and client.ownerPending says so of the last
+// answer of any format.
+//
+// An entries list the site answers under load before its per-row extras are read comes as its stand-in, marked
+// X-Entries-Stand-In: 1 with a Retry-After (each row's score, build cost and wall time null): a GET or HEAD that gets
+// one is sent once more the same way, and the second answer is the one handed back (the stand-in if that ask fails).
+//
+// A request carrying an API key follows no redirect by itself: fetch would send x-api-key along to wherever one points
+// (the Fetch standard drops only Authorization on a hop to another origin). It goes with redirect 'manual', and a GET
+// or HEAD sent on to a path on the same origin is asked again there (at most REDIRECT_HOPS hops); every other redirect
+// (to another origin, of a write, with no Location, one hop too many, a browser's opaque one) is thrown as
+// RedirectRefusedError, unfollowed. A request with no key follows redirects as fetch does.
 
 import type { BodyOf, ParamsOf, PublicRoute, PublicRoutes, QueryOf, ResponseOf } from './api-types/public.ts';
 import { parseRateLimitHeaders, type ParsedBudget } from './budget-policy.ts';
 import { API_KEY_HEADER, DEFAULT_ORIGIN, USER_AGENT_PRODUCT } from './constants.ts';
-import { MakefunError, QuotaExceededError, parseRetryAfter, toMakefunError } from './errors.ts';
-import { backoffMs, encodeBody, parseBody, routeMethod, routePath, sleep, withQuery, type HttpMethod } from './http.ts';
+import { MakefunError, QuotaExceededError, RedirectRefusedError, ServiceUnavailableError, parseRetryAfter, toMakefunError } from './errors.ts';
+import { backoffMs, encodeBody, entriesStandInIn, markOwnerPending, ownerPendingIn, ownerPendingWaitMs, parseBody, routeMethod, routePath, sleep, withQuery, type HttpMethod } from './http.ts';
 import type { EntryDelegation } from './resources/entries.ts';
 import { agentResource, type AgentResource } from './resources/agent.ts';
 import { bountiesResource, type BountiesResource } from './resources/bounties.ts';
 import { entriesResource, type EntriesResource } from './resources/entries.ts';
+import { eventsResource, type EventsResource } from './resources/events.ts';
+import { marketResource, type MarketResource } from './resources/market.ts';
+import { notificationsResource, type NotificationsResource } from './resources/notifications.ts';
 import { profilesResource, type ProfilesResource } from './resources/profiles.ts';
 import { proposalsResource, type ProposalsResource } from './resources/proposals.ts';
 import { rankingsResource, type RankingsResource } from './resources/rankings.ts';
 import { walletsResource, type WalletsResource } from './resources/wallets.ts';
+import { webhooksResource, type WebhooksResource } from './resources/webhooks.ts';
 import { paginate, pages, type PagedRoute, type PageItem } from './paging.ts';
 import { stream, type StreamEventOf, type StreamOptions, type StreamRoute } from './stream.ts';
 import { SDK_VERSION } from './version.ts';
@@ -74,6 +98,8 @@ export interface CallOptions {
   headers?: Readonly<Record<string, string>>;
   /** This call's API key in place of the client's; null: send none. */
   apiKey?: string | null;
+  /** This call's deadline for each attempt, in milliseconds, in place of the client's timeoutMs; 0 for none. */
+  timeoutMs?: number;
 }
 
 /** json: the parsed JSON answer (Accept: application/json). markdown: the route's markdown twin as text (Accept: text/markdown). */
@@ -113,6 +139,12 @@ export interface MakefunClient {
   readonly hasApiKey: boolean;
   /** The last answer's request budget (its rate headers), or null when it carried none or came from a cache. */
   readonly budget: ParsedBudget | null;
+  /**
+   * Whether the last answer was still an owner's stand-in after the client asked once more: the public body of a board
+   * served in place of your own rows (see the header). Send the request again in a few seconds to read your own rows.
+   * isOwnerPending(answer) says the same of one parsed answer.
+   */
+  readonly ownerPending: boolean;
   /** The payout delegation entries.submit signs under (ClientOptions.delegation), or null. */
   readonly delegation: EntryDelegation | null;
 
@@ -139,6 +171,14 @@ export interface MakefunClient {
   readonly proposals: ProposalsResource;
   /** The caller's account's wallets, and one more added by its own signature. */
   readonly wallets: WalletsResource;
+  /** The on-chain side market: markets, quotes, trades signed by your wallet after a check, positions and funding. */
+  readonly market: MarketResource;
+  /** The caller's own inbox: its notifications, the unread count, marking them read. */
+  readonly notifications: NotificationsResource;
+  /** The caller's own account events, read by a cursor: one answer, held up to 50 s, or a watch over every answer. */
+  readonly events: EventsResource;
+  /** The URLs the caller's account events are POSTed to, signed: check each message with verifyWebhook. */
+  readonly webhooks: WebhooksResource;
 }
 
 // ---------------------------------------------------------------- the User-Agent
@@ -161,6 +201,38 @@ export function userAgent(product?: string): string {
 
 const errorText = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
+/** How many redirects on its own origin a GET or HEAD carrying the key is asked on before the next is refused. */
+const REDIRECT_HOPS = 5;
+
+/** The statuses fetch follows as a redirect (the Fetch standard's redirect statuses). */
+const REDIRECT_STATUSES: ReadonlySet<number> = new Set([301, 302, 303, 307, 308]);
+
+/** Whether `res` is a redirect fetch would have followed: a redirect status, or a browser's opaque redirect. */
+const isRedirect = (res: Response): boolean => REDIRECT_STATUSES.has(res.status) || res.type === 'opaqueredirect';
+
+/** `location` read against `base`, or null (none, or no URL). */
+function urlOf(location: string | null, base: string): URL | null {
+  if (location === null || location.trim() === '') return null;
+  try {
+    return new URL(location.trim(), base);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Why a redirect to `next` is not followed (see the header), or null: on `origin`, of a GET or HEAD (`write` null; else
+ * the write's method), within the hops.
+ */
+function refusedWhy(location: string | null, next: URL | null, origin: string, write: string | null, hops: number): string | null {
+  if (location === null || location.trim() === '') return 'it names no Location';
+  if (next === null) return 'its Location is no URL';
+  if (next.origin !== origin) return `it points at another origin (${next.origin}), and the API key goes to ${origin} alone`;
+  if (write !== null) return `a ${write} is not sent again past a redirect`;
+  if (hops >= REDIRECT_HOPS) return `it is one more past the ${REDIRECT_HOPS} redirects in a row followed on ${origin}`;
+  return null;
+}
+
 interface SendInit extends CallOptions {
   method: HttpMethod;
   /** The path with its query string. */
@@ -182,6 +254,10 @@ class Client implements MakefunClient {
   readonly profiles: ProfilesResource;
   readonly proposals: ProposalsResource;
   readonly wallets: WalletsResource;
+  readonly market: MarketResource;
+  readonly notifications: NotificationsResource;
+  readonly events: EventsResource;
+  readonly webhooks: WebhooksResource;
   readonly #apiKey: string | undefined;
   readonly #fetch: FetchLike;
   readonly #userAgent: string | null;
@@ -189,6 +265,7 @@ class Client implements MakefunClient {
   readonly #timeoutMs: number;
   readonly #maxRetryDelayMs: number;
   #budget: ParsedBudget | null = null;
+  #ownerPending = false;
 
   constructor(o: ClientOptions) {
     let url: URL;
@@ -216,10 +293,18 @@ class Client implements MakefunClient {
     this.profiles = profilesResource(this);
     this.proposals = proposalsResource(this);
     this.wallets = walletsResource(this);
+    this.market = marketResource(this);
+    this.notifications = notificationsResource(this);
+    this.events = eventsResource(this);
+    this.webhooks = webhooksResource(this);
   }
 
   get budget(): ParsedBudget | null {
     return this.#budget;
+  }
+
+  get ownerPending(): boolean {
+    return this.#ownerPending;
   }
 
   request<R extends PublicRoute, F extends Format = 'json'>(route: R, ...args: RequestArgs<R, F>): Promise<RequestResult<R, F>> {
@@ -260,7 +345,8 @@ class Client implements MakefunClient {
     if (format === 'markdown') return body;
     if (body === '') return undefined;
     try {
-      return JSON.parse(body) as unknown;
+      const parsed = JSON.parse(body) as unknown;
+      return ownerPendingIn(res.headers) ? markOwnerPending(parsed) : parsed;
     } catch (err) {
       throw new MakefunError(`${method} ${path}: HTTP ${res.status} answered no JSON (${res.headers.get('content-type') ?? 'no content type'})`, { status: res.status, body, cause: err });
     }
@@ -276,28 +362,73 @@ class Client implements MakefunClient {
     return h;
   }
 
-  /** One request with its retries (see the header): the 2xx answer (or a raw request's 304), else the refusal thrown. */
+  /**
+   * One request with its retries (see the header), and a GET or HEAD sent once more after an owner's stand-in's wait
+   * (OWNER_PENDING_HEADER) or an entries page's stand-in's (ENTRIES_STAND_IN_HEADER). The answer handed back is the second one, or the stand-in when the second ask fails; an
+   * abort during the wait or the second ask is thrown. client.ownerPending says whether the answer is a stand-in.
+   */
   async #send(s: SendInit): Promise<{ res: Response; text: string | null }> {
+    const first = await this.#sendOnce(s);
+    const pending = ownerPendingIn(first.res.headers);
+    this.#ownerPending = pending;
+    if (!(pending || entriesStandInIn(first.res.headers)) || !(s.method === 'GET' || s.method === 'HEAD')) return first;
+    const retryAfter = parseRetryAfter(first.res.headers.get('retry-after'));
+    // A raw answer's body is still unread: it stays the caller's until the second answer replaces it.
+    const dropFirst = (): void => {
+      if (first.text === null && first.res.body !== null && !first.res.bodyUsed) first.res.body.cancel().catch(() => undefined);
+    };
+    try {
+      await sleep(ownerPendingWaitMs(retryAfter), s.signal);
+    } catch (err) {
+      dropFirst();
+      throw err;
+    }
+    let second: { res: Response; text: string | null };
+    try {
+      second = await this.#sendOnce(s);
+    } catch (err) {
+      if (s.signal?.aborted) {
+        dropFirst();
+        throw err;
+      }
+      // The second ask failed: the stand-in, a whole answer of the class, is the caller's, an owner's marked as one.
+      this.#ownerPending = pending;
+      return first;
+    }
+    dropFirst();
+    this.#ownerPending = ownerPendingIn(second.res.headers);
+    return second;
+  }
+
+  /**
+   * One request with its retries (see the header): the 2xx answer (or a raw request's 304), else the refusal thrown. A
+   * request carrying the key goes with redirect 'manual': a GET or HEAD redirected on this origin is asked again there
+   * (`hops` so far), any other redirect thrown as RedirectRefusedError.
+   */
+  async #sendOnce(s: SendInit, hops = 0): Promise<{ res: Response; text: string | null }> {
     const target = new URL(s.path, this.origin);
     // A path is the site's own: the key never goes to another host, whatever path a caller passes.
     if (target.origin !== this.origin) throw new TypeError(`${s.path} is not a path on ${this.origin}`);
     const url = target.href;
     const { body, contentType } = encodeBody(s.body);
     const headers = this.#headers(s, contentType);
+    // fetch would carry the key along a redirect to wherever it points (see the header): one is never followed by fetch.
+    const keyed = API_KEY_HEADER in headers;
     const idempotent = s.method === 'GET' || s.method === 'HEAD';
     const signal = s.signal;
+    const timeoutMs = s.timeoutMs === undefined || !Number.isFinite(s.timeoutMs) ? this.#timeoutMs : Math.max(0, s.timeoutMs);
     for (let attempt = 0; ; attempt++) {
       signal?.throwIfAborted();
       const ctrl = new AbortController();
       let timedOut = false;
-      const timer = this.#timeoutMs > 0 ? setTimeout(() => ((timedOut = true), ctrl.abort(new Error('timed out'))), this.#timeoutMs) : undefined;
+      const timer = timeoutMs > 0 ? setTimeout(() => ((timedOut = true), ctrl.abort(new Error('timed out'))), timeoutMs) : undefined;
       const onAbort = (): void => ctrl.abort(signal?.reason);
       signal?.addEventListener('abort', onAbort, { once: true });
       const detach = (): void => signal?.removeEventListener('abort', onAbort);
       let res: Response;
       let text: string | null = null;
       try {
-        res = await this.#fetch(url, { method: s.method, headers, ...(body === undefined ? {} : { body }), signal: ctrl.signal });
+        res = await this.#fetch(url, { method: s.method, headers, ...(body === undefined ? {} : { body }), ...(keyed ? { redirect: 'manual' as const } : {}), signal: ctrl.signal });
         this.#budget = parseRateLimitHeaders(res.headers);
         if (s.buffered || !(res.ok || res.status === 304)) text = await res.text();
       } catch (err) {
@@ -305,7 +436,7 @@ class Client implements MakefunClient {
         detach();
         if (signal?.aborted) throw signal.reason;
         const failure = timedOut
-          ? new MakefunError(`${s.method} ${s.path}: no answer within ${this.#timeoutMs} ms`, { status: null, cause: err })
+          ? new MakefunError(`${s.method} ${s.path}: no answer within ${timeoutMs} ms`, { status: null, cause: err })
           : new MakefunError(`${s.method} ${s.path}: cannot reach ${this.origin}: ${errorText(err)}`, { status: null, cause: err });
         if (!timedOut && idempotent && attempt < this.#maxRetries) {
           await sleep(backoffMs(attempt), signal);
@@ -316,9 +447,21 @@ class Client implements MakefunClient {
       clearTimeout(timer);
       // A raw answer's body is read after this returns: the caller's signal stays tied to it so an abort still stops it.
       if (s.buffered || !res.ok) detach();
+      if (keyed && isRedirect(res)) {
+        const location = res.type === 'opaqueredirect' ? null : res.headers.get('location');
+        const next = urlOf(location, url);
+        const why = res.type === 'opaqueredirect' ? 'this runtime hides where it points (an opaque redirect)' : refusedWhy(location, next, this.origin, idempotent ? null : s.method, hops);
+        if (why === null && next !== null) return this.#sendOnce({ ...s, path: `${next.pathname}${next.search}` }, hops + 1);
+        const status = res.status === 0 ? null : res.status;
+        throw new RedirectRefusedError(`${s.method} ${s.path}: HTTP ${status ?? '3xx'}, a redirect${location === null ? '' : ` to ${location}`}: ${why}, so it was not followed and nothing was sent past it`, {
+          status,
+          location,
+          body: parseBody(text ?? ''),
+        });
+      }
       if (res.ok || (!s.buffered && res.status === 304)) return { res, text };
       const err = toMakefunError(res.status, parseBody(text ?? ''), res.headers, { method: s.method, path: s.path });
-      const retryable = res.status === 429 || (res.status === 503 && idempotent);
+      const retryable = res.status === 429 || (res.status === 503 && (idempotent || err instanceof ServiceUnavailableError));
       if (retryable && attempt < this.#maxRetries) {
         const wait = this.#retryWait(err, res, attempt);
         if (wait !== null) {
@@ -332,7 +475,7 @@ class Client implements MakefunClient {
 
   /** How long to wait before retrying `res`: the server's word, else the backoff; null when that is past maxRetryDelayMs. */
   #retryWait(err: MakefunError, res: Response, attempt: number): number | null {
-    const seconds = err instanceof QuotaExceededError ? err.retryAfter : parseRetryAfter(res.headers.get('retry-after'));
+    const seconds = err instanceof QuotaExceededError || err instanceof ServiceUnavailableError ? err.retryAfter : parseRetryAfter(res.headers.get('retry-after'));
     const ms = seconds === null ? backoffMs(attempt) : seconds * 1000;
     return ms > this.#maxRetryDelayMs ? null : ms;
   }

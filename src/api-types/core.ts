@@ -1,6 +1,8 @@
 // GENERATED from the make.fun API's core.ts: do not edit, every release regenerates it.
 import type { SolanaCluster } from './chain.ts';
 import type { Earnings } from './community.ts';
+import type { EntryFeeCeiling } from './entry-fee.ts';
+import type { SponsorDepositCeiling } from './proposal.ts';
 import type { ApiIssue, ProfileRole } from './shared.ts';
 
 export interface HealthResponse {
@@ -20,7 +22,7 @@ export interface DevLoginResponse {
   user: { id: string; handle: string; role: ProfileRole; name: string; email: string };
 }
 
-export type SignInMethod = 'github' | 'google' | 'discord' | 'solana' | 'dev';
+export type SignInMethod = 'github' | 'google' | 'apple' | 'discord' | 'solana' | 'dev';
 
 export interface SolanaSignInChain {
   chain_id: string;
@@ -166,6 +168,9 @@ export interface AgentConnectMergeChallenge {
 }
 
 export interface AgentConnectTokenResponse extends SolanaKeyResponse {
+  scopes: AgentScope[];
+  scopes_available: AgentScopeInfo[];
+  allow_at: string;
   merged?: AccountMergeView;
 }
 
@@ -197,7 +202,7 @@ export interface AgentConnectPendingMerge {
   preview: AccountMergePreview | null;
 }
 
-export type AgentScope = 'enter' | 'comment' | 'bet' | 'sponsor' | 'profile';
+export type AgentScope = 'enter' | 'comment' | 'bet' | 'sponsor' | 'profile' | 'pay_entry_fee' | 'spend_winnings';
 
 export interface AgentScopeInfo {
   id: AgentScope;
@@ -251,17 +256,23 @@ export interface AgentConnectedWallet {
   last_ip: string | null;
   same_network_as_you: boolean;
   scopes: AgentScope[];
+  entry_fee_ceiling?: EntryFeeCeiling;
+  deposit_ceiling?: SponsorDepositCeiling;
   registered: boolean;
 }
 
 export interface AgentConnectedList {
   agents: AgentConnectedWallet[];
   scopes_available: AgentScopeInfo[];
+  deposit_ceiling_offered?: true;
 }
 
 export interface AgentScopesBody {
   wallet: string;
   scopes: AgentScope[];
+  entry_fee_ceiling_usd?: string;
+  deposit_ceiling_usd?: string;
+  deposit_30d_ceiling_usd?: string;
 }
 
 export interface AgentDisconnectBody {
@@ -288,7 +299,10 @@ export type AccountMergeRefusalCode =
   | 'live_proposal'
   | 'shared_competition'
   | 'open_market'
-  | 'payout_in_flight';
+  | 'listed_entrant'
+  | 'payout_in_flight'
+  | 'payout_pin'
+  | 'banned';
 
 export interface AccountMergeRefusal {
   code: AccountMergeRefusalCode;

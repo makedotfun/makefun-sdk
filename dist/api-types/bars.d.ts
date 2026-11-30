@@ -1,3 +1,4 @@
+import type { ResultVoidReason } from './chain.js';
 export interface DatasetView {
     id: string;
     slug: string;
@@ -53,7 +54,7 @@ export interface BarsReplacementRefund {
         already_queued: boolean;
     } | null;
 }
-export interface CompetitionNotice {
+export interface FinalWindowReplacementNotice {
     id: string;
     kind: 'final_window_replacement';
     step: BarsReplacementStep;
@@ -69,6 +70,21 @@ export interface CompetitionNotice {
         end: string;
     };
 }
+export interface VoidResultNotice {
+    id: string;
+    kind: 'void_result';
+    reason: ResultVoidReason;
+    posted_at: string;
+    title: string;
+    body: string;
+    void_time: string;
+    resolve_deadline: string;
+    escrow: {
+        address: string;
+        cluster: string;
+    };
+}
+export type CompetitionNotice = FinalWindowReplacementNotice | VoidResultNotice;
 export interface BarsReplacementResponse {
     competition: string;
     phase: 'final';
@@ -80,8 +96,17 @@ export interface BarsReplacementResponse {
     replacement: BarsReplacementWindow;
     dataset: DatasetView | null;
     refund: BarsReplacementRefund | null;
-    notice: CompetitionNotice;
+    notice: FinalWindowReplacementNotice;
 }
+export interface BarsReplacementPending {
+    status: 'pending';
+    op: string;
+    job_id: string;
+    competition: string;
+    dir: string;
+    message: string;
+}
+export type BarsReplacementAnswer = BarsReplacementResponse | BarsReplacementPending;
 export interface CompetitionNoticesResponse {
     competition: string;
     notices: CompetitionNotice[];
@@ -92,7 +117,7 @@ export interface BarsRoutes {
             slug: string;
         };
         body: BarsReplacementBody;
-        response: BarsReplacementResponse;
+        response: BarsReplacementAnswer;
     };
     'GET /api/competitions/:slug/notices': {
         params: {

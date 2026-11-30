@@ -5,10 +5,14 @@ import type { EntryDelegation } from './resources/entries.js';
 import { type AgentResource } from './resources/agent.js';
 import { type BountiesResource } from './resources/bounties.js';
 import { type EntriesResource } from './resources/entries.js';
+import { type EventsResource } from './resources/events.js';
+import { type MarketResource } from './resources/market.js';
+import { type NotificationsResource } from './resources/notifications.js';
 import { type ProfilesResource } from './resources/profiles.js';
 import { type ProposalsResource } from './resources/proposals.js';
 import { type RankingsResource } from './resources/rankings.js';
 import { type WalletsResource } from './resources/wallets.js';
+import { type WebhooksResource } from './resources/webhooks.js';
 import { type PagedRoute, type PageItem } from './paging.js';
 import { type StreamEventOf, type StreamOptions, type StreamRoute } from './stream.js';
 /** The fetch the client calls: the global one by default, or any with its signature (a test's, a proxy's). */
@@ -46,6 +50,8 @@ export interface CallOptions {
     headers?: Readonly<Record<string, string>>;
     /** This call's API key in place of the client's; null: send none. */
     apiKey?: string | null;
+    /** This call's deadline for each attempt, in milliseconds, in place of the client's timeoutMs; 0 for none. */
+    timeoutMs?: number;
 }
 /** json: the parsed JSON answer (Accept: application/json). markdown: the route's markdown twin as text (Accept: text/markdown). */
 export type Format = 'json' | 'markdown';
@@ -105,6 +111,12 @@ export interface MakefunClient {
     readonly hasApiKey: boolean;
     /** The last answer's request budget (its rate headers), or null when it carried none or came from a cache. */
     readonly budget: ParsedBudget | null;
+    /**
+     * Whether the last answer was still an owner's stand-in after the client asked once more: the public body of a board
+     * served in place of your own rows (see the header). Send the request again in a few seconds to read your own rows.
+     * isOwnerPending(answer) says the same of one parsed answer.
+     */
+    readonly ownerPending: boolean;
     /** The payout delegation entries.submit signs under (ClientOptions.delegation), or null. */
     readonly delegation: EntryDelegation | null;
     /** One typed request: see the header. */
@@ -129,6 +141,14 @@ export interface MakefunClient {
     readonly proposals: ProposalsResource;
     /** The caller's account's wallets, and one more added by its own signature. */
     readonly wallets: WalletsResource;
+    /** The on-chain side market: markets, quotes, trades signed by your wallet after a check, positions and funding. */
+    readonly market: MarketResource;
+    /** The caller's own inbox: its notifications, the unread count, marking them read. */
+    readonly notifications: NotificationsResource;
+    /** The caller's own account events, read by a cursor: one answer, held up to 50 s, or a watch over every answer. */
+    readonly events: EventsResource;
+    /** The URLs the caller's account events are POSTed to, signed: check each message with verifyWebhook. */
+    readonly webhooks: WebhooksResource;
 }
 /**
  * The User-Agent the SDK sends outside a browser: `makefun-sdk/<version>`, then the runtime on Node

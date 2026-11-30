@@ -1,4 +1,5 @@
 import type { EscrowWindows, SolanaCluster } from './chain.js';
+import type { BoardCategory, CompetitionClose } from './competitions.js';
 import type { CheckStatus, ProblemRetry, ProposalCheckId } from './entry.js';
 import type { ApiError, CompetitionStatus, Page, Visibility } from './shared.js';
 export type ProposalStatus = 'draft' | 'checking' | 'needs_fix' | 'ready' | 'in_review' | 'approved' | 'rejected' | 'withdrawn' | 'expired' | 'held' | 'setup_requested';
@@ -17,6 +18,7 @@ export interface ProposalSetup {
     template: string | null;
     rules_reviewed_at?: string | null;
     feed?: true;
+    set_by?: 'service';
 }
 export interface ProposalCheckResult {
     check: ProposalCheckId;
@@ -63,14 +65,46 @@ export interface SponsorTerms {
     notice: string | null;
     clauses: SponsorTermsClause[];
 }
+export interface SponsorShareLeastFee {
+    creator_percent: number;
+    min_entry_fee_usd: number;
+}
+export interface SponsorChallengeWindowTier {
+    up_to_usd: number | null;
+    seconds: number;
+}
+export interface SponsorChallengeWindowLimits {
+    tiers: SponsorChallengeWindowTier[] | null;
+    floor_seconds: number | null;
+}
 export interface SponsorLimits {
     min_prize_usd: number | null;
     max_prize_usd: number | null;
     min_allowance_usd?: number | null;
     max_allowance_usd?: number | null;
     build_key_per_entrant_usd?: number;
+    allowance_closed?: string | null;
+    max_creator_percent?: number;
+    min_creator_percent?: number;
+    creator_cut_percent?: number;
+    creator_share_closed?: string | null;
     review_hours: number;
     min_entries_hours?: number;
+    max_start_hours?: number | null;
+    auto_list_lead_minutes?: number | null;
+    self_setup_lead_minutes?: SelfSetupLeadMinutes | null;
+    hand_judged?: true;
+    max_run_hours?: number;
+    ready_templates?: SponsorReadyTemplate[];
+    min_pot_fee_multiple?: number;
+    min_entry_fee_usd?: number;
+    min_entry_fee_by_creator_percent?: SponsorShareLeastFee[];
+    measure_rules?: 0 | 1;
+    commit_window_seconds?: number;
+    max_blind_rounds?: number;
+    default_blind_rounds?: number;
+    min_blind_round_minutes?: number;
+    min_blind_rounds?: number;
     max_open: number;
     max_per_day: number;
     mint: string;
@@ -79,43 +113,94 @@ export interface SponsorLimits {
     final_start_after_deadline_seconds?: number;
     dataset_scale?: number;
     escrow_windows?: EscrowWindows | null;
+    challenge_window?: SponsorChallengeWindowLimits;
+    creator_payout?: 'balance' | 'wallet';
+    fee_house_percent?: number;
+    fee_model?: 'total' | 'beside';
+    entry_fee_closed?: string | null;
+    no_deadline_available?: boolean;
+    acts?: SponsorActOffer[];
+    claim_cost_lamports?: string;
 }
-export interface SponsorAssistFacts {
-    enabled: boolean;
-    max_idea_chars: number;
-    unlogged?: boolean;
+export interface SelfSetupLeadMinutes {
+    text: number | null;
+    image: number | null;
+    code?: number;
+}
+export declare const CODE_SELF_SETUP_WORDS: Readonly<{
+    prepares: "make.fun writes and checks its hidden tests by itself";
+    waiting: "make.fun writes and checks its hidden tests by itself next";
+    writing: "make.fun is writing the hidden tests";
+    listing: "its hidden tests are ready and it is being listed";
+    failed: "make.fun could not prepare its hidden tests by itself: the make.fun team reviews it until its entries were due to open, and the whole deposit comes back if it is not listed by then";
+    listedOnceFunded: "once its funding lands and make.fun has written and checked its hidden tests by itself, with no review (once make.fun's content policy clears its text)";
+    preparing: "being prepared: the reward is in escrow, make.fun writes and checks its hidden tests by itself, then it is listed with no review";
+}>;
+export declare const HAND_JUDGED_SETUP_WORDS: Readonly<{
+    prepares: "make.fun reads a judge for one text or one picture from it and prepares it by itself, else the make.fun team reviews it";
+    preparing: "make.fun is preparing the judge it read from it by itself";
+    failed: "make.fun could not read and prepare a judge for one text or one picture from it by itself, so the make.fun team reviews it";
+    listedOnceFunded: "once its funding lands and make.fun has read a judge for one text or one picture from it and prepared it by itself, with no review (written by hand)";
+    stage: "being prepared: the reward is in escrow, make.fun prepares the judge it reads from your brief by itself, then it is listed with no review";
+}>;
+export interface SponsorReadyTemplate {
+    template: string;
+    label: string;
+    offered: boolean;
+    finals: ProposalSuggestionFinal[];
+    platforms?: string[];
+}
+export interface ProposalSuggestionFinal {
+    dataset: string;
+    final_hours: number;
+    max_duration_hours: number | null;
 }
 export interface SponsorTermsResponse {
     terms: SponsorTerms;
     sha256: string;
+    match?: SponsorMatchTerms | null;
     limits: SponsorLimits;
+    suggest: SponsorSuggestFacts;
     intake_open: boolean;
-    assist?: SponsorAssistFacts;
+}
+export interface SponsorMatchTerms {
+    percent: number;
+    max_usd: number;
 }
 export interface SponsorProposalCreateBody {
     proposal: Record<string, unknown>;
     wallet?: string;
+    suggestion?: {
+        id: string;
+        option: string;
+    };
 }
 export interface SponsorProposalPatchBody {
     proposal?: Record<string, unknown>;
     wallet?: string;
 }
-export interface ProposalAssistBody {
-    idea: string;
-}
 export interface ProposalDepositBody {
     terms_version?: string;
+    sol_top_up?: {
+        max_deduct_base_units: string;
+    };
+}
+export interface ProposalChecksBody {
+    sol_top_up?: true;
 }
 export interface ProposalSubmitBody {
     transaction: string;
 }
-export type ProposalNextAction = 'edit' | 'run_checks' | 'fix' | 'request_setup' | 'accept_terms' | 'deposit' | 'submit_deposit' | 'withdraw' | 'wait' | 'propose_again' | 'link_wallet';
+export type ProposalNextAction = 'edit' | 'run_checks' | 'fix' | 'request_setup' | 'accept_terms' | 'deposit' | 'submit_deposit' | 'withdraw' | 'wait' | 'propose_again' | 'link_wallet' | 'create';
 export interface ProposalNextStep {
     action: ProposalNextAction;
     method: 'GET' | 'POST' | 'PATCH';
     href: string;
     until?: string;
     why: string;
+    if_no_result?: string;
+    transaction?: string;
+    last_valid_block_height?: string;
 }
 export interface ProposalDepositFacts {
     proposal: string;
@@ -142,6 +227,40 @@ export interface ProposalDepositAllowance {
     to: string;
     token_account: string;
 }
+export type BountyEndStage = 'open' | 'judging' | 'results_public' | 'result_posted' | 'paid' | 'refunded';
+export interface BountyEndPlace {
+    place: number | null;
+    amount_usd: string;
+    state: 'paid' | 'waiting' | 'forfeited' | 'void';
+    paid_at: string | null;
+}
+export interface BountyEndReturn {
+    kind: 'pool' | 'rest';
+    amount_usd: string;
+    at: string;
+    tx: string;
+}
+export interface SponsorBountyEnd {
+    stage: BountyEndStage;
+    status: string | null;
+    expected_at: string | null;
+    result: {
+        posted_at: string | null;
+        tx: string;
+        challenge_until: string | null;
+    } | null;
+    places: BountyEndPlace[];
+    returned: BountyEndReturn[];
+    refund_to: string | null;
+    close?: CompetitionClose;
+    can_end?: boolean;
+}
+export interface SponsorBountyEndResponse {
+    competition: string;
+    close: CompetitionClose;
+    deadline: string;
+    next: string;
+}
 export interface SponsorProposalSummary {
     id: string;
     competition_id: string;
@@ -150,8 +269,16 @@ export interface SponsorProposalSummary {
     status: ProposalStatus;
     stage: ProposalStage;
     review_deadline: string | null;
+    delete_at?: string | null;
+    creator_percent?: number;
+    entry_fee_payers?: number;
+    creator_earned_usd?: string;
     created_at: string;
     updated_at: string;
+    auto_list?: boolean;
+    self_setup?: ProposalSelfSetup | null;
+    self_setup_media?: 'code';
+    hand_written?: true;
 }
 export interface SponsorProposalView {
     id: string;
@@ -174,6 +301,7 @@ export interface SponsorProposalView {
         status: CompetitionStatus;
         visibility: Visibility;
         bundle_sha256: string | null;
+        blind_rounds?: number | null;
     };
     checks: ProposalCheckResult[];
     checked_at: string | null;
@@ -193,8 +321,58 @@ export interface SponsorProposalView {
     };
     rejection: ProposalRejection | null;
     next_steps: ProposalNextStep[];
+    delete_at?: string | null;
+    creator_percent?: number;
+    entry_fee_payers?: number;
+    creator_earned_usd?: string;
+    creator_payout?: 'balance' | 'wallet';
+    match_usd?: number | null;
     created_at: string;
     updated_at: string;
+    auto_list?: boolean;
+    opens_on_listing?: true;
+    end?: SponsorBountyEnd;
+    self_setup?: ProposalSelfSetup;
+    suggestion?: {
+        id: string;
+        option: string;
+        recorded: boolean;
+    };
+    needs?: ProposalNeed[];
+}
+export type ProposalNeedId = 'x_authorize';
+export interface ProposalNeed {
+    need: ProposalNeedId;
+    post_id: string;
+    what: string;
+    why: string;
+    route: string;
+}
+export interface ProposalXAuthorizeBody {
+    back?: string;
+}
+export interface ProposalXAuthorizeResponse {
+    url: string;
+    post_id: string;
+}
+export interface SponsorActOffer {
+    act: 'github.pr_merged' | 'x.post' | 'x.like';
+    label: string;
+    field: {
+        key: string;
+        text: string;
+        max_chars: number;
+    };
+    likes_read?: {
+        reading: boolean;
+        why: string | null;
+    };
+}
+export type ProposalSelfSetupState = 'waiting' | 'writing' | 'drawing' | 'measuring' | 'proving' | 'listing' | 'failed';
+export interface ProposalSelfSetup {
+    state: ProposalSelfSetupState;
+    since: string;
+    media?: 'code';
 }
 export type ProposalSetupRequestResponse = SponsorProposalView;
 export interface ProposalChecksResponse {
@@ -202,7 +380,29 @@ export interface ProposalChecksResponse {
     problem: ProposalProblem | null;
     rent_lamports?: string | null;
     wallet_short?: ProposalWalletShort | null;
+    sol_top_up?: ProposalSolTopUpAnswer;
 }
+export interface ProposalDepositSolTopUp {
+    lamports: string;
+    spare_lamports: string;
+    deduct_base_units: string;
+    deduct_usd: string;
+    from: string;
+    to: string;
+    token_account: string;
+    sol_usd: string;
+    quoted_at: string;
+}
+export type ProposalSolTopUpRefusal = 'off' | 'not_needed' | 'price' | 'house' | 'mint';
+export type ProposalSolTopUpAnswer = ({
+    taken: true;
+} & ProposalDepositSolTopUp) | {
+    taken: false;
+    why_not: {
+        code: ProposalSolTopUpRefusal;
+        detail: string;
+    };
+};
 export interface ProposalWalletShort {
     wallet: string;
     mint: string;
@@ -210,7 +410,24 @@ export interface ProposalWalletShort {
     token_base_units: string | null;
     lamports: string | null;
 }
-export type ProposalDepositGateId = 'intake' | 'checks' | 'terms' | 'sanctions' | 'geo' | 'limits' | 'wallet';
+export interface SponsorFundingWalletResponse {
+    wallet: string | null;
+    mint: string;
+    decimals: number;
+    token_base_units: string | null;
+    lamports: string | null;
+    need_lamports: string;
+    deposit_ceiling?: SponsorDepositCeiling;
+}
+export interface SponsorDepositCeiling {
+    per_deposit_usd: string;
+    per_30d_usd: string;
+    spent_usd: string;
+    left_usd: string;
+    window_days: number;
+    frees_at: string | null;
+}
+export type ProposalDepositGateId = 'intake' | 'checks' | 'terms' | 'sanctions' | 'geo' | 'limits' | 'wallet' | 'final_overlap';
 export interface ProposalDepositGate {
     gate: ProposalDepositGateId;
     status: CheckStatus;
@@ -219,6 +436,12 @@ export interface ProposalDepositGate {
 }
 export interface ProposalDepositProblem extends ProposalProblem {
     gates: ProposalDepositGate[];
+}
+export type ProposalChallengeWindowSource = 'operator' | 'policy' | 'schedule' | 'default' | 'config_floor' | 'program_floor';
+export interface ProposalDepositChallengeWindow {
+    seconds: number;
+    source: ProposalChallengeWindowSource;
+    config_floor_seconds: number;
 }
 export interface ProposalDepositResponse {
     proposal_id: string;
@@ -238,17 +461,15 @@ export interface ProposalDepositResponse {
     written_sha256?: string;
     opens_at: string;
     review_deadline: string;
+    opens_on_listing?: true;
+    challenge_window_seconds?: number;
+    challenge_window_source?: ProposalChallengeWindowSource;
     terms_version: string;
     gates: ProposalDepositGate[];
     checks: ProposalCheckResult[];
     submit: ProposalNextStep;
     rent_lamports?: string;
-}
-export type ProposalAssistField = 'competition.title' | 'competition.summary' | 'competition.description' | 'competition.category' | 'harness' | 'scoring.custom.kind' | 'scoring.custom.runtimes' | 'scoring.custom.brief' | 'scoring.custom.examples' | 'prizes' | 'competition.duration_hours';
-export interface ProposalAssistResponse {
-    proposal: Record<string, unknown>;
-    fit_reason: string | null;
-    filled: ProposalAssistField[];
+    sol_top_up?: ProposalSolTopUpAnswer;
 }
 export interface ProposalSubmitResponse {
     proposal_id: string;
@@ -269,6 +490,73 @@ export interface ProposalWithdrawResponse {
     last_valid_block_height: string;
     why: string;
 }
+export interface SponsorSuggestFacts {
+    enabled: boolean;
+    max_prompt_chars: number;
+}
+export interface SponsorIdea {
+    id: string;
+    title: string;
+    prompt: string;
+    category: BoardCategory;
+    blanks?: string[];
+}
+export interface SponsorIdeasResponse {
+    ideas: SponsorIdea[];
+}
+export interface ProposalSuggestBody {
+    prompt: string;
+    idea_id?: string;
+}
+export type ProposalSuggestionStatus = 'pending' | 'ready' | 'failed';
+export interface ProposalSuggestionOption {
+    id: 'a' | 'b' | 'c';
+    title: string;
+    summary: string;
+    category: BoardCategory;
+    scoring: {
+        kind: string;
+        label: string;
+        how: string;
+        ties?: string;
+    };
+    setup: 'ready' | 'self' | 'team';
+    why: string;
+    headline: {
+        reward_pool_usd: number;
+        places: number;
+        entry_fee_usd: number | null;
+        creator_percent: number | null;
+        duration_hours: number;
+        final_hours: number;
+        run_hours: number;
+        opens_in_hours: number;
+        blind_rounds?: number | null;
+        challenge_seconds?: number | null;
+    };
+    finals?: ProposalSuggestionFinal[];
+    proposal: Record<string, unknown>;
+    auto_list?: boolean;
+    listing?: string;
+    notes?: string[];
+}
+export interface ProposalSuggestionView {
+    id: string;
+    status: ProposalSuggestionStatus;
+    prompt: string;
+    poll: {
+        url: string;
+        retry_after_seconds: number;
+    } | null;
+    options: ProposalSuggestionOption[];
+    unmet: string | null;
+    problem: {
+        code: string;
+        message: string;
+    } | null;
+    amendable: string[];
+    next_steps: ProposalNextStep[];
+}
 export interface SponsorRoutes {
     'GET /api/sponsor/terms': {
         response: SponsorTermsResponse;
@@ -283,10 +571,6 @@ export interface SponsorRoutes {
     'POST /api/sponsor/proposals': {
         body: SponsorProposalCreateBody;
         response: SponsorProposalView;
-    };
-    'POST /api/sponsor/proposals/assist': {
-        body: ProposalAssistBody;
-        response: ProposalAssistResponse;
     };
     'GET /api/sponsor/proposals/:id': {
         params: {
@@ -305,6 +589,7 @@ export interface SponsorRoutes {
         params: {
             id: string;
         };
+        body: ProposalChecksBody;
         response: ProposalChecksResponse;
     };
     'POST /api/sponsor/proposals/:id/request-setup': {
@@ -333,8 +618,37 @@ export interface SponsorRoutes {
         };
         response: ProposalWithdrawResponse;
     };
+    'POST /api/sponsor/proposals/:id/x-authorize': {
+        params: {
+            id: string;
+        };
+        body: ProposalXAuthorizeBody;
+        response: ProposalXAuthorizeResponse;
+    };
+    'POST /api/sponsor/competitions/:slug/end': {
+        params: {
+            slug: string;
+        };
+        response: SponsorBountyEndResponse;
+    };
     'GET /api/sponsor/activity': {
         response: SponsorActivityResponse;
+    };
+    'GET /api/sponsor/wallet': {
+        response: SponsorFundingWalletResponse;
+    };
+    'GET /api/sponsor/ideas': {
+        response: SponsorIdeasResponse;
+    };
+    'POST /api/sponsor/suggestions': {
+        body: ProposalSuggestBody;
+        response: ProposalSuggestionView;
+    };
+    'GET /api/sponsor/suggestions/:id': {
+        params: {
+            id: string;
+        };
+        response: ProposalSuggestionView;
     };
 }
 export type SponsorActivityKind = 'proposed' | 'setup_requested' | 'setup_finished' | 'setup_returned' | 'funded' | 'listed' | 'rejected' | 'withdrawn' | 'expired';

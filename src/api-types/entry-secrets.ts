@@ -1,7 +1,7 @@
 // GENERATED from the make.fun API's entry-secrets.ts: do not edit, every release regenerates it.
 import type { ApiIssue, CompetitionStatus, HarnessKind } from './shared.ts';
 
-export type SecretProvider = 'anthropic' | 'openai' | 'google';
+export type SecretProvider = 'anthropic' | 'openai' | 'google' | 'openrouter';
 
 export type EntrySecretLane = 'provider' | 'env';
 
@@ -57,6 +57,7 @@ export interface EntrySecretsResponse {
   harness: HarnessKind | null;
   pushing: boolean;
   closed: EntrySecretsClosed | null;
+  env_secrets?: false;
   models: string[];
   providers: SecretProvider[];
   secrets: EntrySecretState[];
@@ -130,6 +131,7 @@ export interface EntrySecretsPushable {
   status: CompetitionStatus;
   harness: HarnessKind;
   deadline: string;
+  env_secrets?: false;
 }
 
 export interface MyEntrySecretsResponse {

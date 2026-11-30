@@ -1,7 +1,7 @@
 import type { PhaseKey, PrizeKind } from './shared.js';
 export type SolanaCluster = 'localnet' | 'devnet' | 'mainnet';
 export type EscrowStatus = 'open' | 'challengeable' | 'disputed' | 'claimable' | 'frozen' | 'closed';
-export type PrizeLeafStatus = 'claimable' | 'requested' | 'held' | 'claimed' | 'refunded';
+export type PrizeLeafStatus = 'claimable' | 'requested' | 'held' | 'claimed' | 'refunded' | 'rerouted';
 export type HoldReason = 'sanctions' | 'geo' | 'tax_form_required' | 'review';
 export interface HoldReasonCodes {
     sanctions: 1;
@@ -9,9 +9,10 @@ export interface HoldReasonCodes {
     tax_form_required: 3;
     review: 4;
 }
+export type CheckHold = HoldReason | 'handed_over';
 export type PayoutRail = 'manual' | 'onchain';
 export type SettleOutcome = 'undisputed' | 'upheld' | 'overturned' | 'no_quorum';
-export type ChainEventName = 'EscrowOpened' | 'EscrowFunded' | 'EntriesCommitted' | 'ResultPosted' | 'Challenged' | 'Attested' | 'Settled' | 'ArbiterResolved' | 'ClaimRequested' | 'Claimed' | 'HoldPlaced' | 'HoldReleased' | 'Refunded' | 'ReceiptClosed' | 'ChallengeClosed' | 'ChallengeCommitted' | 'CommitClosed' | 'AttestationClosed' | 'EscrowClosed' | 'FreezeChanged' | 'Escalated' | 'RoleRotated' | 'ConfigChanged' | 'StopChanged' | 'RevocationChanged' | 'ConfigRetired' | 'ConfigClosed';
+export type ChainEventName = 'EscrowOpened' | 'EscrowFunded' | 'EntriesCommitted' | 'ClosedEarly' | 'ResultPosted' | 'Challenged' | 'Attested' | 'Settled' | 'ArbiterResolved' | 'ClaimRequested' | 'Claimed' | 'HoldPlaced' | 'HoldReleased' | 'HeldReclaimed' | 'Refunded' | 'ReceiptClosed' | 'ChallengeClosed' | 'ChallengeCommitted' | 'CommitClosed' | 'AttestationClosed' | 'EscrowClosed' | 'FreezeChanged' | 'Escalated' | 'RoleRotated' | 'ConfigChanged' | 'StopChanged' | 'RevocationChanged' | 'ConfigRetired' | 'ConfigClosed';
 export interface EscrowHashes {
     rules_sha256: string;
     entries_root: string | null;
@@ -37,6 +38,8 @@ export interface EscrowDeadlines {
     attest_deadline: string | null;
     claim_deadline: string | null;
     hard_deadline: string;
+    early_close?: boolean;
+    closed_early_at?: string | null;
 }
 export interface EscrowTxs {
     open: string | null;
@@ -161,7 +164,7 @@ export interface EscrowOpenResponse {
     commit_entries: {
         job_id: string;
         runs_at: string;
-    };
+    } | null;
     open_tx: {
         signature: string;
         explorer: string;
@@ -227,17 +230,38 @@ export interface ResultStandingT {
     receipt_time: string;
     amount_base_units: string;
 }
-export type ResultExclusionReason = 'house' | 'baseline' | 'identical_behaviour' | 'duplicate_snapshot' | 'cancelled' | 'rejected' | 'superseded' | 'below_baseline' | 'ineligible' | 'run_failed' | 'nondeterministic' | 'dev_unprofitable';
+export type ResultExclusionReason = 'house' | 'baseline' | 'identical_text' | 'identical_image' | 'identical_behaviour' | 'duplicate_snapshot' | 'cancelled' | 'rejected' | 'superseded' | 'below_baseline' | 'below_bar' | 'ineligible' | 'run_failed' | 'nondeterministic' | 'dev_unprofitable' | 'below_practice_floor' | 'not_contender';
 export interface ResultExclusionT {
     submission_id: string;
     reason: ResultExclusionReason;
 }
 export interface PayoutAwardT {
     payout_id: string;
-    submission_id: string;
+    submission_id: string | null;
     place: number | null;
     claim_id: string | null;
     amount_base_units: string;
+}
+export interface ResultEntryFeePaymentT {
+    payment_id: string;
+    signature: string;
+    amount_base_units: string;
+    fund_base_units?: string;
+    creator_base_units?: string;
+}
+export interface ResultEntryFeeSurplusT {
+    surplus_id: string;
+    signature: string;
+    amount_base_units: string;
+}
+export interface ResultEntryFeesT {
+    amount_base_units: string;
+    total_base_units: string;
+    fund_base_units?: string;
+    creator_base_units?: string;
+    payments: ResultEntryFeePaymentT[];
+    refunded: boolean;
+    surplus?: ResultEntryFeeSurplusT[];
 }
 export interface PayoutLeafT {
     index: number;
@@ -260,6 +284,10 @@ export interface ResultVerdictT {
     submission_id: string;
     verdict_sha256: string;
 }
+export type ResultVoidReason = 'final_unpublished' | 'replacement_rejected';
+export interface ResultVoidT {
+    reason: ResultVoidReason;
+}
 export interface ResultDocumentT {
     schema: ResultSchema;
     competition: {
@@ -279,6 +307,8 @@ export interface ResultDocumentT {
     unawarded: ResultUnawardedT[];
     offchain_prizes: ResultOffchainPrizeT[];
     verdicts: ResultVerdictT[];
+    entry_fees?: ResultEntryFeesT;
+    void?: ResultVoidT;
     mint: string;
     decimals: number;
     total: string;

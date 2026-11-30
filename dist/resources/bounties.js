@@ -1,10 +1,11 @@
 // client.bounties: the competitions (bounties) and what each publishes. Every helper answers its route's full
-// response type; kit and export answer the raw Response (a .tar.gz, JSON Lines), whose body the caller reads.
+// response type (leaderboard, whose rows' tie shape the query names, included); kit and export answer the raw Response
+// (a .tar.gz, JSON Lines), whose body the caller reads.
 //
 //   list / iterate   GET /api/competitions                       the board, a page / every bounty on it
 //   get              GET /api/competitions/:slug                 one bounty: its rules, phases, prizes, dates
 //   requirements     GET /api/competitions/:slug/requirements    what an entry needs and how to submit it
-//   leaderboard      GET /api/competitions/:slug/leaderboard
+//   leaderboard      GET /api/competitions/:slug/leaderboard     the board; its rows carry tie_runs unless `ties: 'ids'`; cut with `shape: 'feed'`
 //   result           GET /api/competitions/:slug/result          the posted result and its on-chain facts
 //   live             GET /api/competitions/:slug/live            the live board's snapshot (client.stream follows it)
 //   comments         GET /api/competitions/:slug/comments        the discussion, a page (iterateComments: all of it)
@@ -21,7 +22,13 @@ export function bountiesResource(client) {
         iterate: (query, options) => client.paginate('GET /api/competitions', { ...options, ...(query === undefined ? {} : { query }) }),
         get: (slug, options) => client.request('GET /api/competitions/:slug', { ...options, params: { slug } }),
         requirements: (slug, options) => client.request('GET /api/competitions/:slug/requirements', { ...options, params: { slug } }),
-        leaderboard: (slug, query, options) => client.request('GET /api/competitions/:slug/leaderboard', { ...options, params: { slug }, ...(query === undefined ? {} : { query }) }),
+        // The query names which of the route's two answers the server sends (api-types LeaderboardQuery.ties): the cast is
+        // that narrowing, made honest by the route's response being their union.
+        leaderboard: (slug, query, options) => client.request('GET /api/competitions/:slug/leaderboard', {
+            ...options,
+            params: { slug },
+            ...(query === undefined ? {} : { query }),
+        }),
         result: (slug, options) => client.request('GET /api/competitions/:slug/result', { ...options, params: { slug } }),
         live: (slug, options) => client.request('GET /api/competitions/:slug/live', { ...options, params: { slug } }),
         comments: (slug, query, options) => client.request('GET /api/competitions/:slug/comments', { ...options, params: { slug }, ...(query === undefined ? {} : { query }) }),

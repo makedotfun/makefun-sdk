@@ -12,5 +12,19 @@ export const SESSION_ONLY_ROUTES = [
     'DELETE /api/me/sessions/:id',
     'GET /api/me/discord',
     'DELETE /api/me/discord',
+    'GET /api/me/x',
+    'POST /api/me/x/link',
+    'DELETE /api/me/x',
+    'POST /api/home/spotlight/exposure',
+    'GET /api/home/odds-strip',
+    'POST /api/home/odds-strip/exposure',
+    'POST /api/home/odds-strip/visit',
+    'GET /api/privacy/choices',
+    'PUT /api/privacy/choices',
+    'POST /api/account-deletion/start',
+];
+export const EDGE_RETIRED_ROUTES = [
+    'GET /api/me/standings',
+    'GET /api/competitions/:slug/judging/around',
 ];
 //# sourceMappingURL=public.js.map

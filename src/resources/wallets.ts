@@ -5,12 +5,15 @@
 //                                          (added by their signature), then agent (connected agents', paid only the
 //                                          rewards of the entries they sign); and the register block a registration
 //                                          message names (its Domain and Account)
-//   register        list() (or the register block of a list already read, input.register), then the registration
+//   register        list() (or the register block of a list already read, input.register), the registration
 //                   message for the signer's wallet issued now (../wallet-message.ts), signed by the signer, then
 //                   POST /api/me/wallets: 201 added (or the account's agent wallet made registered: it then signs the
 //                   account's entries and can be paid any of its rewards; it never signs in), 200 already a linked or
 //                   registered wallet of the account (`already` true). The answer must name the signer's own wallet:
-//                   one that names no wallet, or another, is a MakefunError (status null, the answer its body)
+//                   one that names no wallet, or another, is a MakefunError (status null, the answer its body).
+//                   The message names the site it is for (its Domain): one naming another site than the client's origin
+//                   is refused unsigned (../keys.ts siteIssue) — a server that relays the real site's register block
+//                   would otherwise hold this wallet's signature for its own account.
 //   registerSigned  POST /api/me/wallets with a message and signature made elsewhere (a hardware wallet's)
 //
 // A refusal is thrown as a MakefunError (its `code` the API's): 409 WALLET_ON_OTHER_ACCOUNT, the wallet is another
@@ -21,6 +24,7 @@ import type { AccountWalletList, WalletRegistered, WalletRegisterRequest } from 
 import type { CallOptions, MakefunClient } from '../client.ts';
 import { MakefunError } from '../errors.ts';
 import type { Signer } from '../signer.ts';
+import { namedOriginOf, siteIssue } from '../keys.ts';
 import { formatWalletMessage, signWalletMessage, WALLET_MESSAGE_HEADER, WALLET_NAME_MAX, WalletMessageError } from '../wallet-message.ts';
 
 export interface RegisterWalletInput {
@@ -77,6 +81,12 @@ export function walletsResource(client: MakefunClient): WalletsResource {
       if (typeof register !== 'object' || register === null) throw new WalletMessageError('GET /api/me/wallets answered no register block: no wallet message can be written');
       if (register.header !== WALLET_MESSAGE_HEADER) {
         throw new WalletMessageError(`the site asks for wallet messages headed ${JSON.stringify(register.header)}, and this SDK writes ${WALLET_MESSAGE_HEADER}: update @makedotfun/sdk`);
+      }
+      // The message names the site it is for: one naming another site than the client's own is refused before the
+      // signer signs it (../keys.ts siteIssue).
+      const site = siteIssue({ domain: register.domain }, client.origin, 'the origin this client talks to');
+      if (site !== null) {
+        throw new WalletMessageError(`GET /api/me/wallets named a wallet message that ${site}: nothing was signed (create the client with the origin that message names: ${namedOriginOf({ domain: register.domain }) ?? 'the site’s own'})`);
       }
       const message = formatWalletMessage({ domain: register.domain, account: register.account, wallet: input.signer.address, issuedAt: input.now ?? new Date() });
       const signature = await signWalletMessage(message, input.signer);

@@ -1,22 +1,33 @@
 // The client's small HTTP pieces, shared by ./client.ts, ./paging.ts, ./stream.ts and the resources: a route key's
-// method and path, the query string, form bodies and the waits between retries. No imports, no Node APIs.
+// method and path, the query string, form bodies, the waits between retries and an owner's stand-in (its header, its
+// wait and the mark on an answer that is still one). No imports, no Node APIs.
 
 export type HttpMethod = 'GET' | 'HEAD' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 /**
+ * One path segment as sent, percent-encoded. A '.' or '..' is refused with a RangeError: encodeURIComponent leaves
+ * dots alone, and a URL resolves a dot segment away (as it does '%2e' and '%2E'), so a param of '..' would retarget
+ * an authenticated request to another path on the same origin.
+ */
+function pathSegment(raw: string, route: string, what: string): string {
+  if (raw === '.' || raw === '..') throw new RangeError(`${route}: ${what} ${JSON.stringify(raw)} is a dot segment, not a path segment`);
+  return encodeURIComponent(raw);
+}
+
+/**
  * `'GET /api/submissions/:id/tree/*'` + params + tail → `/api/submissions/<id>/tree/<tail>`, each part URL-encoded.
- * Throws a TypeError for a missing param.
+ * Throws a TypeError for a missing param, and a RangeError for a param, or a piece of the tail, that is '.' or '..'.
  */
 export function routePath(route: string, params: Readonly<Record<string, string>> = {}, tail?: string): string {
   const path = route.slice(route.indexOf(' ') + 1);
   return path
     .split('/')
     .map((seg) => {
-      if (seg === '*') return (tail ?? '').split('/').filter(Boolean).map(encodeURIComponent).join('/');
+      if (seg === '*') return (tail ?? '').split('/').filter(Boolean).map((p) => pathSegment(p, route, 'the path')).join('/');
       if (!seg.startsWith(':')) return seg;
       const v = params[seg.slice(1)];
       if (v === undefined || v === '') throw new TypeError(`${route}: missing :${seg.slice(1)}`);
-      return encodeURIComponent(v);
+      return pathSegment(String(v), route, `:${seg.slice(1)}`);
     })
     .join('/')
     .replace(/\/$/, '');
@@ -131,6 +142,66 @@ export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
     }, Math.max(0, ms));
     signal?.addEventListener('abort', onAbort, { once: true });
   });
+}
+
+// ---------------------------------------------------------------- an owner's stand-in
+
+/**
+ * The header on a board that an entry's owner reads before the site has built the owner's own rows. That answer is the
+ * public body standing in: the owner's own source withheld and their score rounded. It comes with a Retry-After, and
+ * the same request sent after that wait reads the owner's own rows. The client sends a GET or HEAD once more after that
+ * wait (see ./client.ts), and marks an answer that still carries the header (isOwnerPending).
+ */
+export const OWNER_PENDING_HEADER = 'x-board-owner-pending';
+
+/** The longest the client waits before asking an owner's board once more: the Retry-After, capped at this. */
+export const OWNER_PENDING_WAIT_MAX_MS = 5_000;
+
+/** The wait when a stand-in names no usable Retry-After: the site's own (2 s, about one pass of the board builder). */
+export const OWNER_PENDING_WAIT_DEFAULT_MS = 2_000;
+
+/** Whether an answer's headers mark it as an owner's stand-in (OWNER_PENDING_HEADER: 1). */
+export function ownerPendingIn(headers: Pick<Headers, 'get'>): boolean {
+  return headers.get(OWNER_PENDING_HEADER)?.trim() === '1';
+}
+
+/**
+ * The header on an entries page the site answered as its stand-in under load (GET /api/competitions/:slug/submissions:
+ * each row's score, build cost, wall time, grade stage and the caller's own notices omitted), with a Retry-After: the
+ * client sends a GET or HEAD once more after that wait, as for an owner's board (see ./client.ts).
+ */
+export const ENTRIES_STAND_IN_HEADER = 'x-entries-stand-in';
+
+/** Whether an answer's headers mark it as an entries page's stand-in (ENTRIES_STAND_IN_HEADER: 1). */
+export function entriesStandInIn(headers: Pick<Headers, 'get'>): boolean {
+  return headers.get(ENTRIES_STAND_IN_HEADER)?.trim() === '1';
+}
+
+/** How long to wait before asking a stand-in once more, from its Retry-After in seconds (null: none named), capped at OWNER_PENDING_WAIT_MAX_MS. */
+export function ownerPendingWaitMs(retryAfterSeconds: number | null): number {
+  if (retryAfterSeconds === null || !Number.isFinite(retryAfterSeconds) || retryAfterSeconds < 0) return OWNER_PENDING_WAIT_DEFAULT_MS;
+  return Math.min(OWNER_PENDING_WAIT_MAX_MS, Math.round(retryAfterSeconds * 1000));
+}
+
+/** The parsed answers the client handed back that were still an owner's stand-in after it asked once more. */
+const standIns = new WeakSet<object>();
+
+/** Mark `answer` (a parsed JSON object or array) as an owner's stand-in, and return it. A primitive cannot be marked and is returned as it is. */
+export function markOwnerPending<T>(answer: T): T {
+  if (typeof answer === 'object' && answer !== null) standIns.add(answer);
+  return answer;
+}
+
+/**
+ * Whether `answer` is an owner's stand-in: the public body served in place of the owner's own rows, which were still
+ * being built after the client asked once more. For a parsed JSON answer from request() or json(), the client marked
+ * it. For a Response from raw(), it is the Response's header. Send the same request again in a few seconds to read
+ * your own rows: this body withholds your own entries' source and rounds your score.
+ */
+export function isOwnerPending(answer: unknown): boolean {
+  if (typeof answer !== 'object' || answer === null) return false;
+  if (typeof Response !== 'undefined' && answer instanceof Response) return ownerPendingIn(answer.headers);
+  return standIns.has(answer);
 }
 
 // ---------------------------------------------------------------- base64

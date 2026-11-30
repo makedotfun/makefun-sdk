@@ -17,7 +17,6 @@ export interface PublicPayout {
   sender: string | null;
   memo: string | null;
   escrow: { account: string; explorer_url: string; text_view_url: string } | null;
-  solution: { repo_url: string; commit_sha: string } | null;
 }
 
 export interface PayoutTally {

@@ -6,8 +6,8 @@ import type { CompetitionStatus, PageQuery, PhaseKey, RunStatus } from './shared
 export type LiveEntryStatus = 'ranked' | 'unranked' | 'did_not_finish';
 
 export interface LiveUnit {
-  name: 'lamports' | 'quote_units' | 'accuracy';
-  asset: 'SOL' | 'USDC' | '%';
+  name: 'lamports' | 'quote_units' | 'accuracy' | 'pinball_loss';
+  asset: 'SOL' | 'USDC' | '%' | 'pts' | 'nats';
   decimals: number;
 }
 
@@ -45,6 +45,7 @@ export interface LiveRow {
   exact: boolean | null;
   prize_rank?: number | null;
   prize_usd?: string | null;
+  meets_bar?: boolean | null;
 }
 
 export interface LiveFrame {
@@ -52,6 +53,7 @@ export interface LiveFrame {
   last_frame: number;
   final: boolean;
   ranked_by: 'equity' | 'placement' | 'accuracy';
+  better?: 'lower';
   t_ms: number;
   at_ms: number;
   next_at_ms: number | null;
@@ -64,6 +66,8 @@ export interface LiveFrame {
   rows: LiveRow[];
   footnote: string;
   read_kind?: RaceReadKind;
+  decided_by?: RaceDecidedBy;
+  bar_note?: string | null;
 }
 
 export type LivePhaseKey = 'upcoming' | 'submission' | 'grading' | 'running' | 'results' | 'resolved';
@@ -80,6 +84,7 @@ export interface LivePhase {
   locked_at: string | null;
   finalized_at: string | null;
   hold: string | null;
+  payout_hold_until?: string | null;
 }
 
 export type LiveAutoStep = 'lock' | 'gates' | 'reveal' | 'resolve' | 'paying' | 'done' | 'held';
@@ -148,16 +153,22 @@ export interface LiveStandings {
 
 export interface LiveJudging {
   kind: 'judge' | 'score';
+  screened?: true;
   grades_done: number;
   grades_total: number;
   grade_trials_done?: number;
   grade_trials_total?: number;
+  staged_final?: LiveStagedFinal;
   draw_round: number | null;
   draw_at: string | null;
   data_at?: string | null;
   regrades_done: number;
   regrades_total: number;
-  stage: 'data' | 'draw' | 'grades' | 'swiss' | 'playoff' | 'regrades' | 'checks';
+  prize_reruns?: true;
+  timing_heat?: LiveTimingHeat;
+  signup_wait?: LiveSignupWait;
+  claim_wait?: LiveClaimWait;
+  stage: 'data' | 'draw' | 'grades' | 'swiss' | 'race' | 'playoff' | 'regrades' | 'checks';
   round: number | null;
   rounds: number;
   calls_done: number;
@@ -166,11 +177,42 @@ export interface LiveJudging {
   batch_total?: number;
   started_at: string | null;
   expected_at: string | null;
+  grades_expected_at?: string | null;
+  grades_landed_at?: string[];
   entries: number;
+  contenders?: LiveJudgingContenders;
+  panel?: LiveJudgingPanel;
   standings: LiveJudgingRow[];
   now?: LiveJudgingMatch;
   matches?: LiveJudgingMatch[];
   held: LiveJudgingHold | null;
+}
+
+export interface LiveStagedFinal {
+  step: 'qualifier' | 'final';
+  entries: number;
+  qualifier_done: number;
+  contenders: number | null;
+  cut_at: string | null;
+  key_waits?: number;
+  qualifier?: 'dev';
+}
+
+export interface LiveTimingHeat {
+  entries: number;
+  runs_done: number;
+  runs_total: number;
+}
+
+export interface LiveSignupWait {
+  entries: number;
+  signups: number;
+  until: string;
+}
+
+export interface LiveClaimWait {
+  entries: number;
+  until: string | null;
 }
 
 export interface LiveJudgingHold {
@@ -183,6 +225,7 @@ export interface LiveJudgingRow {
   place: number;
   submission_ids: string[];
   handle: string | null;
+  image?: string | null;
   win_rate_micro: number;
   wins: number;
   losses: number;
@@ -190,22 +233,71 @@ export interface LiveJudgingRow {
   prize_usd: string | null;
   holds_place?: true;
   artifact?: JudgeArtifactLink;
+  entry_link_url?: string;
+}
+
+export interface LiveJudgingContenders {
+  cap: number;
+  went_on: number | null;
+  of: number | null;
+  unrated: number | null;
+}
+
+export interface LiveJudgingPanel {
+  pool_sha256: string;
+  pool: string[];
+  chain: string;
+  round: number;
+  signature: string;
+  draw: string;
+  judges: string[];
+  dealt?: string[];
+  split: LiveJudgingPanelSplit;
+}
+
+export interface LiveJudgingPanelSplit {
+  pairs: number;
+  unanimous: number;
+  majority: number;
+  draw: number;
 }
 
 export interface LiveJudgingSide {
   submission_ids: string[];
   handle: string | null;
+  image?: string | null;
   holds_place?: true;
   artifact?: JudgeArtifactLink;
+  entry_link_url?: string;
 }
 
 export interface LiveJudgingMatch {
-  stage: 'swiss' | 'playoff';
+  stage: 'swiss' | 'race' | 'playoff';
   round: number | null;
   a: LiveJudgingSide;
   b: LiveJudgingSide;
   winner: 'a' | 'b' | 'draw' | null;
+  judge?: string;
   at: string | null;
+}
+
+export interface LiveRoundJudging {
+  round: number;
+  of: number;
+  cutoff_at: string;
+  stage: 'preparing' | 'opening' | 'judging';
+  prep: LiveRoundPrep | null;
+  calls_done: number;
+  calls_total: number | null;
+  started_at: string;
+  expected_at: string | null;
+  updated_at: string;
+}
+
+export interface LiveRoundPrep {
+  step: 'artifacts' | 'views';
+  done: number;
+  total: number;
 }
 
 export interface LiveResponse {
@@ -217,7 +309,9 @@ export interface LiveResponse {
   commitment: LiveCommitment | null;
   frame: LiveFrame | null;
   standings: LiveStandings | null;
+  standings_pending?: true;
   judging: LiveJudging | null;
+  round_judging?: LiveRoundJudging | null;
   stream: string;
 }
 
@@ -390,13 +484,17 @@ export type RevealStreamEvent =
 
 export type RaceKind = 'bars' | 'forecast' | 'pump';
 
-export type RaceReadKind = 'session_close';
+export type RaceReadKind = 'session_close' | 'interval';
+
+export type RaceDecidedBy = 'answer_read';
 
 export type RaceStatus = 'none' | 'scheduled' | 'racing' | 'ended' | 'official';
 
 export type RaceRacerStatus = 'staged' | 'racing' | 'timeout' | 'failed' | 'finished' | 'diverged';
 
 export type RaceTag = 'house' | 'baseline' | 'you';
+
+export type RaceSeat = 'live' | 'swept';
 
 export type RaceInterval = '1h' | '1d' | '1m';
 
@@ -414,6 +512,12 @@ export interface RaceRules {
   requires_dev_profit: boolean;
   max_racers: number;
   lag_note_bars: number;
+}
+
+export interface RaceField {
+  entries: number;
+  seated: number;
+  live?: number;
 }
 
 export interface RaceSymbol {
@@ -436,6 +540,7 @@ export interface RaceRacer {
   received_at: string;
   tags: RaceTag[];
   status: RaceRacerStatus;
+  seat?: RaceSeat;
   seq_done: number;
   behind: number | null;
   diverged_seq: number | null;
@@ -447,6 +552,22 @@ export interface RaceRacer {
   error: string | null;
   crosscheck: RaceRacerCrosscheck | null;
   forecast: RaceRacerForecast | null;
+  holding?: boolean | null;
+  invested_bps?: number | null;
+  last_move?: RaceMoveRef | null;
+}
+
+export type RaceMoveSide = 'buy' | 'sell' | 'both';
+
+export interface RaceMoveRef {
+  seq: number;
+  t_ms: number;
+  side: RaceMoveSide;
+}
+
+export interface RaceMove extends RaceMoveRef {
+  submission_id: string;
+  fills: number;
 }
 
 export interface RaceRacerForecast {
@@ -463,9 +584,11 @@ export interface RaceForecast {
   reads: number;
   reads_total: number;
   floor_log_score: number;
+  better?: 'lower';
   bar: RacePoint[];
   read_kind?: RaceReadKind;
   reads_at?: string[];
+  decided_by?: RaceDecidedBy;
 }
 
 export interface RaceRacerCrosscheck {
@@ -511,9 +634,12 @@ export interface RaceResponse {
   series: RaceSeries[];
   frame: LiveFrame | null;
   forecast: RaceForecast | null;
+  crosscheck_compared?: boolean;
   footnote: string;
   stream: string;
   leaderboard: string;
+  moves?: RaceMove[];
+  field?: RaceField | null;
 }
 
 export type BreakdownKind = 'pnl' | 'checks';

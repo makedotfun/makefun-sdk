@@ -1,5 +1,7 @@
 import type { SolanaCluster } from './chain.js';
 import type { Earnings } from './community.js';
+import type { EntryFeeCeiling } from './entry-fee.js';
+import type { SponsorDepositCeiling } from './proposal.js';
 import type { ApiIssue, ProfileRole } from './shared.js';
 export interface HealthResponse {
     ok: boolean;
@@ -24,7 +26,7 @@ export interface DevLoginResponse {
         email: string;
     };
 }
-export type SignInMethod = 'github' | 'google' | 'discord' | 'solana' | 'dev';
+export type SignInMethod = 'github' | 'google' | 'apple' | 'discord' | 'solana' | 'dev';
 export interface SolanaSignInChain {
     chain_id: string;
     cluster: SolanaCluster;
@@ -149,6 +151,9 @@ export interface AgentConnectMergeChallenge {
     preview: AccountMergePreview | null;
 }
 export interface AgentConnectTokenResponse extends SolanaKeyResponse {
+    scopes: AgentScope[];
+    scopes_available: AgentScopeInfo[];
+    allow_at: string;
     merged?: AccountMergeView;
 }
 export type AgentConnectStatus = 'pending' | 'approved' | 'denied' | 'consumed' | 'expired';
@@ -175,7 +180,7 @@ export interface AgentConnectPendingMerge {
     from_handle: string;
     preview: AccountMergePreview | null;
 }
-export type AgentScope = 'enter' | 'comment' | 'bet' | 'sponsor' | 'profile';
+export type AgentScope = 'enter' | 'comment' | 'bet' | 'sponsor' | 'profile' | 'pay_entry_fee' | 'spend_winnings';
 export interface AgentScopeInfo {
     id: AgentScope;
     label: string;
@@ -221,15 +226,21 @@ export interface AgentConnectedWallet {
     last_ip: string | null;
     same_network_as_you: boolean;
     scopes: AgentScope[];
+    entry_fee_ceiling?: EntryFeeCeiling;
+    deposit_ceiling?: SponsorDepositCeiling;
     registered: boolean;
 }
 export interface AgentConnectedList {
     agents: AgentConnectedWallet[];
     scopes_available: AgentScopeInfo[];
+    deposit_ceiling_offered?: true;
 }
 export interface AgentScopesBody {
     wallet: string;
     scopes: AgentScope[];
+    entry_fee_ceiling_usd?: string;
+    deposit_ceiling_usd?: string;
+    deposit_30d_ceiling_usd?: string;
 }
 export interface AgentDisconnectBody {
     wallet: string;
@@ -240,7 +251,7 @@ export interface AgentDisconnected {
 }
 export type AccountMergeStatus = 'challenged' | 'signed' | 'merged' | 'expired' | 'cancelled';
 export type AccountMergeVia = 'login' | 'cli' | 'web';
-export type AccountMergeRefusalCode = 'no_account' | 'already_yours' | 'not_wallet_only' | 'role' | 'agent_wallet' | 'merged' | 'live_sponsor' | 'live_proposal' | 'shared_competition' | 'open_market' | 'payout_in_flight';
+export type AccountMergeRefusalCode = 'no_account' | 'already_yours' | 'not_wallet_only' | 'role' | 'agent_wallet' | 'merged' | 'live_sponsor' | 'live_proposal' | 'shared_competition' | 'open_market' | 'listed_entrant' | 'payout_in_flight' | 'payout_pin' | 'banned';
 export interface AccountMergeRefusal {
     code: AccountMergeRefusalCode;
     message: string;

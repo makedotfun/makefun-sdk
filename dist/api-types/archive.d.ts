@@ -1,4 +1,6 @@
-import type { CompetitionStatus, CostProvenance, EntryClone, Page, PageQuery, PhaseKey, ProvenanceTier, PublicReceipt, RunKind, RunStatus, SubmissionStatus, SubmissionVia, TranscriptSource, Visibility } from './shared.js';
+import type { BoardEntryLinkPlatform, EntryLinkPost, FeedWorkLink } from './competitions.js';
+import type { EntryLinkBounty, EntryLinkEngagement } from './entry-link.js';
+import type { CompetitionStatus, EntryClone, GradingBacklogNotice, Page, PageQuery, PhaseKey, ProvenanceTier, PublicReceipt, RunKind, RunStatus, ShownCostProvenance, SubmissionStatus, SubmissionVia, TranscriptSource, Visibility } from './shared.js';
 export type PrivatePartsClosed = 'internal' | 'removed' | 'before_deadline' | 'private';
 export type SecretWithheld = 'withheld';
 export interface EntryAccess {
@@ -10,6 +12,7 @@ export interface EntryAccess {
     closed: PrivatePartsClosed | SecretWithheld | null;
     withheld_unchecked?: true;
     opens_at: string | null;
+    sponsor_winner?: true;
 }
 export interface ArchiveCompetitionRef {
     slug: string;
@@ -18,6 +21,8 @@ export interface ArchiveCompetitionRef {
     visibility: Visibility;
     deadline: string;
     rehost?: true;
+    automated?: true;
+    entry_link_platform?: BoardEntryLinkPlatform;
 }
 export interface ArchiveOwner {
     handle: string | null;
@@ -297,6 +302,26 @@ export interface ArchivePatchPerformance {
     };
     passed: boolean;
 }
+export interface ArchiveReferralPerformance {
+    kind: 'referral/v1';
+    scores: Record<string, number | null>;
+}
+export interface ArchiveDeskPerformance {
+    kind: 'desk/v1';
+    scores: {
+        points: number;
+        units: number;
+        refused_checks: number;
+        pending_units?: number;
+    };
+}
+export interface ArchiveActPerformance {
+    kind: 'act/v1';
+    scores: {
+        passed: 0 | 1;
+        qualified_at: number;
+    };
+}
 export type ArchivePerformance = {
     kind: 'pumpfun-replay/v2';
     metrics: ArchiveReplayMetrics;
@@ -309,7 +334,7 @@ export type ArchivePerformance = {
 } | ArchiveAgentPerformance | {
     kind: 'clmm-replay/v1';
     metrics: ArchiveClmmMetrics;
-} | ArchiveScrapePerformance | ArchivePatchPerformance;
+} | ArchiveScrapePerformance | ArchivePatchPerformance | ArchiveReferralPerformance | ArchiveDeskPerformance | ArchiveActPerformance;
 export interface ArchiveAgentTrialWithheld extends Omit<ArchiveAgentTrial, 'requests' | 'spend_micro_usd'> {
     requests: null;
     spend_micro_usd: null;
@@ -335,6 +360,7 @@ export interface ArchiveAgentTrialRow {
     state: ArchiveAgentTrialFile | null;
     transcript: ArchiveAgentTrialFile | null;
 }
+export type ArchiveRunRerun = 'matched' | 'differed' | null;
 export type ArchiveAgentFilesClosed = 'not_finalized' | PrivatePartsClosed | SecretWithheld;
 export interface ArchiveAgentTrials {
     column: string | null;
@@ -348,6 +374,7 @@ export interface ArchiveAgentTrials {
         working: number;
     };
     target: boolean;
+    staged?: true;
     files_closed: ArchiveAgentFilesClosed | null;
     rows: ArchiveAgentTrialRow[];
 }
@@ -409,6 +436,19 @@ export interface JudgeArtifactLink {
     preview_url: string;
     sha256: string;
     text?: string;
+    images?: JudgeArtifactImage[];
+}
+export interface JudgeArtifactImage {
+    url: string;
+    preview_url: string;
+}
+export interface EntryLinkImage {
+    url: string;
+    preview_url: string;
+    width: number;
+    height: number;
+    kind: 'thumbnail' | 'icon';
+    sha256: string;
 }
 export interface ArchiveJudgeCall {
     first: 'entry' | 'opponent';
@@ -430,14 +470,55 @@ export interface ArchiveJudgeOpponent {
     rung_files?: string[];
     entries: ArchiveJudgeOpponentEntry[];
     artifact: JudgeArtifactLink | null;
+    entry_link_url?: string;
 }
 export interface ArchiveJudgeMatch {
-    stage: 'swiss' | 'playoff' | 'provisional' | 'adaptive' | 'calibration';
+    stage: 'swiss' | 'race' | 'playoff' | 'provisional' | 'adaptive' | 'calibration';
     round: number;
     opponent: ArchiveJudgeOpponent;
+    judge?: string;
     points: number;
     result: 'win' | 'draw' | 'loss';
     calls: ArchiveJudgeCall[];
+    panel?: ArchiveJudgeMatchPanel;
+}
+export interface ArchiveJudgeMatchPanel {
+    role: 'panel' | 'shadow';
+    seat: number | null;
+    scored: boolean;
+    pair: {
+        points: number;
+        result: 'win' | 'draw' | 'loss';
+        split: 'unanimous' | 'majority' | 'draw';
+    } | null;
+}
+export interface ArchiveJudgePanelFinalist {
+    artifact_sha256: string;
+    slots: number;
+    panel_win_rate_micro: number | null;
+    shadow_slots: number;
+    shadow_win_rate_micro: number | null;
+    gap_micro: number | null;
+}
+export interface ArchiveJudgePanel {
+    pool_sha256: string;
+    models: string[];
+    chain: string;
+    round: number;
+    signature: string;
+    draw: string;
+    judges: string[];
+    dealt?: string[];
+    shadow: string;
+    unanimous: number;
+    majority: number;
+    draws: number;
+    pending: number;
+    disagreement_micro: number | null;
+    finalists: ArchiveJudgePanelFinalist[];
+    panel_order: string[];
+    shadow_order: string[];
+    tau_b_micro: number | null;
 }
 export interface ArchiveJudgeHeat {
     sha256: string;
@@ -447,6 +528,7 @@ export interface ArchiveJudgeHeat {
     invalid_calls: number;
     spare_sends?: number;
     matches: ArchiveJudgeMatch[];
+    panel?: ArchiveJudgePanel;
 }
 export interface ArchiveJudge {
     artifact_file: string;
@@ -457,12 +539,21 @@ export interface ArchiveJudge {
     se_micro: number;
     interval_low_micro: number;
     interval_high_micro: number;
+    level?: string;
     wins: number;
     draws: number;
     losses: number;
     matches: number;
     finalist: boolean;
     provisional: boolean;
+    screened_out?: true;
+    contenders?: number;
+    contend?: {
+        win_rate_micro: number;
+        se_micro: number;
+        interval_low_micro: number;
+        interval_high_micro: number;
+    };
     heat: ArchiveJudgeHeat | null;
     heat_closed: PrivatePartsClosed | null;
 }
@@ -480,6 +571,7 @@ export interface ArchivePhaseScore {
     scrape?: ArchiveScrapeTrials;
     judge?: ArchiveJudge;
     judging_artifact?: JudgeArtifactLink;
+    work?: FeedWorkLink | null;
     capital?: ArchiveBarsCapital;
     constraints: ArchiveConstraints | null;
     cost_sensitivity: (ArchiveCostSensitivity & {
@@ -489,6 +581,8 @@ export interface ArchivePhaseScore {
     stress?: ArchiveStress;
     eligibility: ArchiveEligibility | null;
     flags: string[];
+    not_graded?: boolean;
+    resolved_on?: string | null;
 }
 export interface ArchiveRun {
     id: string;
@@ -507,10 +601,12 @@ export interface ArchiveRun {
     exec_count: number;
     wall_ms: number | null;
     flags: string[];
+    rerun?: ArchiveRunRerun;
     reproduces_run_id: string | null;
     reproduced: boolean;
     scores_visible: boolean;
     error: string | null;
+    error_withheld?: true;
     started_at: string | null;
     finished_at: string | null;
     created_at: string;
@@ -551,7 +647,7 @@ export interface ArchiveCost {
     inconsistent_lines: number;
     tokens: ArchiveTokenTotals;
     models: ArchiveModelCost[];
-    provenance: CostProvenance;
+    provenance: ShownCostProvenance;
     sessions: number;
     turns: number;
     metered?: ArchiveMeteredCost;
@@ -560,9 +656,10 @@ export interface ArchiveCostWithheld {
     withheld: true;
     pricing_rev: string | null;
     micro_usd: string | null;
-    provenance: CostProvenance;
+    provenance: ShownCostProvenance;
     sessions: number;
     turns: number;
+    metered?: true;
 }
 export interface ArchiveDeadSpend {
     share: string | null;
@@ -578,6 +675,8 @@ export interface ArchiveAuthorship {
     authorship_sha256: string;
     summary: ArchiveAuthorshipSummary;
     dead_spend: ArchiveDeadSpend | null;
+    copied?: number;
+    kit?: number | null;
 }
 export type ArchiveDownloadKind = 'git-bundle' | 'snapshot-index' | 'authorship-ledger' | 'action-log' | 'atif' | 'code-heat' | 'artifact' | 'judge-record';
 export interface ArchiveDownload {
@@ -605,6 +704,7 @@ export interface SubmissionArchive extends EntryClone {
     repo_url: string;
     commit_sha: string;
     source_withheld: boolean;
+    guide_repo_url?: string | null;
     source_removed?: true;
     source_removed_note?: string;
     entry_message?: string | null;
@@ -613,7 +713,9 @@ export interface SubmissionArchive extends EntryClone {
     repo_created_at: string | null;
     created_at: string;
     updated_at: string;
+    notice?: GradingBacklogNotice;
     error: string | null;
+    error_withheld?: true;
     receipt: PublicReceipt | null;
     snapshot: {
         sha256: string | null;
@@ -623,14 +725,68 @@ export interface SubmissionArchive extends EntryClone {
     };
     access: EntryAccess;
     scores: ArchivePhaseScore[];
+    identical_text_of?: {
+        submission_id: string;
+        handle: string;
+    };
+    identical_image_of?: {
+        submission_id: string;
+        handle: string;
+    } | {
+        bar: string | null;
+    };
     reproduced: boolean;
     runs: ArchiveRun[];
     metrics_withheld: boolean;
     cost: ArchiveCost | ArchiveCostWithheld;
     build_wall_ms?: number | null;
     generated_strategy_note?: GeneratedStrategyNote | null;
+    entry_link_url?: string | null;
+    entry_link_image?: EntryLinkImage | null;
+    entry_link_title?: string | null;
+    entry_link_bounties?: EntryLinkBounty[] | null;
+    entry_link_posts?: EntryLinkPost[] | null;
+    entry_link_engagement?: EntryLinkEngagement | null;
+    entry_link_ranked?: true;
+    site_traffic?: SiteTraffic | null;
+    hosted_site?: HostedSite | null;
+    act_claim?: ArchiveActClaim | null;
     authorship: ArchiveAuthorship | null;
     downloads: ArchiveDownload[];
+}
+export interface ArchiveActClaim {
+    adapter: string;
+    status: 'pending' | 'qualified' | 'rejected';
+    reason: string | null;
+    url: string | null;
+    act_at: string | null;
+    qualified_at: string | null;
+    checked_at: string | null;
+}
+export interface SiteTraffic {
+    views: number;
+    visitor_days: number;
+    event: {
+        name: string;
+        visitor_days: number;
+    } | null;
+    excluded_share: number;
+    window: {
+        opens_at: string;
+        deadline: string;
+    };
+    final: boolean;
+}
+export type HostedSiteStatus = 'publishing' | 'live' | 'failed' | 'unpublishing' | 'unpublished' | 'held';
+export interface HostedSite {
+    url: string;
+    zone: string;
+    status: HostedSiteStatus;
+    held_reason: string | null;
+    notes: string[];
+    published_at: string | null;
+    submission_id: string;
+    hosted_top?: number;
 }
 export type TreeEntryType = 'dir' | 'file' | 'symlink';
 export interface TreeEntry {
@@ -649,6 +805,8 @@ export interface TreeFileAuthorship {
     pasted: number;
     read: number;
     absent: number;
+    copied?: number;
+    kit?: number;
 }
 export interface TreeDir {
     type: 'dir';
@@ -722,6 +880,7 @@ export interface TranscriptSessionInfo {
     agent_id: string | null;
     bundle_path: string;
     provenance: ProvenanceTier;
+    handed_over?: true;
     ingest_version: string;
     first_at: string | null;
     last_at: string | null;
@@ -749,6 +908,44 @@ export interface TranscriptDeclared {
     provider: string | null;
     reasoning_effort: string | null;
     notes: string | null;
+}
+export type TranscriptRunPromptOrigin = 'typed' | 'scheduled' | 'handed-off' | 'other';
+export type TranscriptSystemPromptStatus = 'uploaded' | 'in-session' | 'harness-held' | 'withheld' | 'gap';
+export type TranscriptInstructionsStatus = 'collected' | 'none' | 'withheld';
+export type TranscriptMcpTransport = 'stdio' | 'streamable-http' | 'sse' | 'builtin';
+export interface TranscriptMcpServer {
+    name: string;
+    transport: TranscriptMcpTransport;
+    url: string | null;
+    command: string | null;
+    args: string[];
+    package: string | null;
+    registry_name: string | null;
+}
+export type TranscriptRunGapKind = 'system-prompt' | 'partial-export' | 'over-cap' | 'in-process-mcp';
+export interface TranscriptRunGap {
+    kind: TranscriptRunGapKind;
+    why: string;
+    server: string | null;
+}
+export interface TranscriptRun {
+    format: string;
+    prompt: {
+        text: string;
+        origin: TranscriptRunPromptOrigin;
+        via: string | null;
+    };
+    system_prompt: {
+        status: TranscriptSystemPromptStatus;
+        why: string | null;
+    };
+    instructions: {
+        status: TranscriptInstructionsStatus;
+        why: string | null;
+        files: number;
+    } | null;
+    mcp_servers: TranscriptMcpServer[];
+    gaps?: TranscriptRunGap[];
 }
 export interface TranscriptClient {
     harness: string | null;
@@ -790,6 +987,21 @@ export interface TranscriptContextFile extends TranscriptContextFileInfo {
     text: string;
     truncated: boolean;
 }
+export type TranscriptContextRole = 'ancestor' | 'sibling' | 'requester' | 'continued-from' | 'begun-before';
+export interface TranscriptContextSessionInfo {
+    id: string;
+    role: TranscriptContextRole;
+    depth: number;
+    link: 'recorded' | 'inferred';
+    source: TranscriptSource;
+    session_id: string;
+    of_session_id: string | null;
+    turns: number;
+    first_at: string | null;
+    last_at: string | null;
+    agent_name: string | null;
+    agent_version: string | null;
+}
 export interface TranscriptUsage {
     lines: number;
     unpriced_lines: number;
@@ -804,6 +1016,8 @@ export interface TranscriptList extends Page<TranscriptSessionInfo> {
     declared: TranscriptDeclared | null;
     client: TranscriptClient | null;
     context_files: TranscriptContextFileInfo[];
+    context_sessions: TranscriptContextSessionInfo[];
+    run?: TranscriptRun | null;
 }
 export interface TranscriptToolCall {
     id: string;
@@ -837,6 +1051,7 @@ export interface TranscriptTurns extends Page<TranscriptTurn> {
     submission_id: string;
     session: TranscriptSessionInfo;
     metrics_withheld: boolean;
+    parent_chat?: TranscriptContextSessionInfo;
 }
 export interface ArchiveRunRef {
     id: string;

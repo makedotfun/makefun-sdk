@@ -143,17 +143,50 @@ function isStoredDelegation(v: unknown): v is StoredDelegation {
   );
 }
 
+/** The fields every stored key holds, each a string (StoredKey): what a file written by hand must give each key. */
+export const STORED_KEY_FIELDS = ['key', 'expires_at', 'wallet', 'user_id', 'handle', 'saved_at'] as const;
+
 function isStoredKey(v: unknown): v is StoredKey {
   const k = v as Partial<StoredKey> | null;
-  return (
-    typeof k === 'object' &&
-    k !== null &&
-    (['key', 'expires_at', 'wallet', 'user_id', 'handle', 'saved_at'] as const).every((f) => typeof k[f] === 'string') &&
-    (k.delegation === undefined || isStoredDelegation(k.delegation))
-  );
+  return typeof k === 'object' && k !== null && STORED_KEY_FIELDS.every((f) => typeof k[f] === 'string') && (k.delegation === undefined || isStoredDelegation(k.delegation));
 }
 
-/** The credentials file, or empty credentials when there is none. Throws CredentialsError for a file that is not one. */
+/**
+ * What a refusal of a credentials file says to do after naming what is wrong with it: what writes a whole one, and the
+ * shape a file written by hand takes (the makefun command line's own words for the same file).
+ */
+export const CREDENTIALS_MEND =
+  `Move it away and store a key again (mintAndStoreKey, or makefun login or register), which writes a whole one; a file you write yourself is {"format": "${CREDENTIALS_FORMAT}", "default_origin": null or an origin, "keys": {"<origin>": {...}}}, each key holding ${STORED_KEY_FIELDS.join(', ')} (an ISO 8601 time), all strings: POST /api/auth/solana/key's key, expires_at, user.wallet, user.id and user.handle, and when you saved it`;
+
+/**
+ * The first thing that keeps `raw` (a credentials file's parsed JSON; undefined when it is no JSON) from being a
+ * credentials file, in words naming the field (`keys["https://make.fun"] has no saved_at`), or null when it is one: what
+ * readCredentials' refusal says, so a file written by hand says what to mend (the command line's credentialsProblemOf).
+ */
+export function credentialsProblemOf(raw: unknown): string | null {
+  if (raw === undefined) return 'it is not JSON';
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return 'it is not a JSON object';
+  const c = raw as Record<string, unknown>;
+  if (c.format !== CREDENTIALS_FORMAT) return c.format === undefined ? `it has no format (${JSON.stringify(CREDENTIALS_FORMAT)})` : `its format is ${JSON.stringify(c.format)}, not ${JSON.stringify(CREDENTIALS_FORMAT)}`;
+  if (!(c.default_origin === null || typeof c.default_origin === 'string')) return c.default_origin === undefined ? 'it has no default_origin (null, or an origin)' : 'its default_origin is neither null nor a string';
+  if (typeof c.keys !== 'object' || c.keys === null || Array.isArray(c.keys)) return c.keys === undefined ? 'it has no keys object' : 'its keys is not an object keyed by origin';
+  for (const [origin, v] of Object.entries(c.keys as Record<string, unknown>)) {
+    const at = `keys[${JSON.stringify(origin)}]`;
+    if (typeof v !== 'object' || v === null || Array.isArray(v)) return `${at} is not an object`;
+    const k = v as Record<string, unknown>;
+    const missing = STORED_KEY_FIELDS.filter((f) => k[f] === undefined);
+    if (missing.length) return `${at} has no ${missing.join(', ')}`;
+    const notText = STORED_KEY_FIELDS.filter((f) => typeof k[f] !== 'string');
+    if (notText.length) return `${at}'s ${notText.join(', ')} ${notText.length === 1 ? 'is' : 'are'} not a string`;
+    if (!isStoredKey(v)) return `${at}'s delegation does not read (delegation {sha256, payout, agent, domain, competitions, expires_at})`;
+  }
+  return null;
+}
+
+/**
+ * The credentials file, or empty credentials when there is none. Throws CredentialsError for a file that is not one,
+ * naming the first field that does not read (credentialsProblemOf) and how to mend it (CREDENTIALS_MEND).
+ */
 export function readCredentials(file: string = credentialsPath()): Credentials {
   let text: string;
   try {
@@ -166,19 +199,11 @@ export function readCredentials(file: string = credentialsPath()): Credentials {
   try {
     raw = JSON.parse(text);
   } catch {
-    raw = null;
+    raw = undefined;
   }
-  const c = raw as Partial<Credentials> | null;
-  const ok =
-    typeof c === 'object' &&
-    c !== null &&
-    c.format === CREDENTIALS_FORMAT &&
-    (c.default_origin === null || typeof c.default_origin === 'string') &&
-    typeof c.keys === 'object' &&
-    c.keys !== null &&
-    !Array.isArray(c.keys) &&
-    Object.values(c.keys).every(isStoredKey);
-  if (!ok) throw new CredentialsError(`${file} is not a makefun credentials file (${CREDENTIALS_FORMAT}): move it away and store a key again`);
+  const wrong = credentialsProblemOf(raw);
+  if (wrong !== null) throw new CredentialsError(`${file} is not a makefun credentials file (${CREDENTIALS_FORMAT}): ${wrong}. ${CREDENTIALS_MEND}`);
+  const c = raw as Credentials;
   return { format: CREDENTIALS_FORMAT, default_origin: c.default_origin ?? null, keys: { ...c.keys } };
 }
 

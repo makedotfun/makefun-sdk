@@ -10,6 +10,12 @@
 //
 // Browser-safe: nothing is stored. On Node, mintAndStoreKey (./node.ts) stores the key where the makefun command line
 // finds it.
+//
+// Every challenge is held to the site this client talks to before anything signs it (siwsSiteIssue, siteIssue): the
+// challenge names the site it is for (its domain and URI), which is what lets a server answer a challenge another site
+// issued. A client that signed one without reading those fields would turn its wallet into a signing oracle for that
+// site — a proxy that relays the site's own POST /api/auth/siws/nonce answer gets a signature the site's verify route
+// takes. One for another site is refused before the signature is made, as the site's own wallet sign-in refuses one.
 
 import type { AuthMethodsResponse, SiwsChallenge } from './api-types/core.ts';
 import type { ResponseOf } from './api-types/public.ts';
@@ -56,6 +62,111 @@ export function keyStatementOf(methods: Pick<AuthMethodsResponse, 'solana'>): st
   return typeof named === 'string' && named !== '' ? named : SIGN_IN_STATEMENT;
 }
 
+/** The site a server-composed proof names: its `<domain> wants you to …:` first line or its `Domain:` field, and its `URI:` line. */
+export function namedSiteOf(text: string): { domain: string | null; uri: string | null } {
+  const lines = text.replaceAll('\r\n', '\n').split('\n');
+  const header = /^(.+) wants you to .+:$/.exec(lines[0]?.trim() ?? '');
+  const field = lines.find((line) => line.startsWith('Domain: '));
+  const uri = lines.find((line) => line.startsWith('URI: '));
+  const domain = header?.[1]?.trim() ?? (field === undefined ? null : field.slice('Domain: '.length).trim());
+  return { domain: domain === undefined ? null : domain, uri: uri === undefined ? null : uri.slice('URI: '.length).trim() };
+}
+
+/**
+ * A site's comparison key: its host case-folded, a trailing dot and a leading `www.` dropped, and its port kept only
+ * when it is no scheme's default (80, 443). Two proofs name the same site when their keys are equal, so `www.make.fun`,
+ * `make.fun.`, `https://make.fun`, `http://make.fun` and `make.fun:443` are one site (a site's http origin redirects to
+ * its https one, and www. is its twin), while `make.fun:8443`, `dev.make.fun` and `make.fun.other` are others.
+ */
+export function siteKey(host: string, port = ''): string {
+  const h = host.trim().toLowerCase().replace(/\.+$/, '').replace(/^www\./, '');
+  const p = port === '80' || port === '443' ? '' : port.trim();
+  return `${h}${p === '' ? '' : `:${p}`}`;
+}
+
+/**
+ * The site `raw` names — an origin (`https://make.fun`), a host with its port (`make.fun`, `make.fun:8443`, `make.fun.`,
+ * an IPv6 literal as `[::1]:5180`) or a page (`https://make.fun/connect`) — as its comparison key (siteKey); null when it
+ * is no http(s) site at all (an empty string, a look-alike's userinfo, a `javascript:` or `data:` URL, a bare path, a
+ * malformed IPv6 literal).
+ */
+export function siteKeyOf(raw: string): string | null {
+  const text = raw.trim();
+  if (text === '') return null;
+  const bare = /^(?:[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?\.?)(?::\d{1,5})?$/.exec(text);
+  if (bare !== null) {
+    const at = text.lastIndexOf(':');
+    return at === -1 ? siteKey(text) : siteKey(text.slice(0, at), text.slice(at + 1));
+  }
+  // An IPv6 literal, its address in brackets (as URL's hostname gives it) with an optional port.
+  const literal = /^(\[[0-9A-Fa-f:.]+\])(?::(\d{1,5}))?$/.exec(text);
+  if (literal !== null) return siteKey(literal[1]!, literal[2] ?? '');
+  let url: URL;
+  try {
+    url = new URL(text);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+  return siteKey(url.hostname, url.port);
+}
+
+/**
+ * Why a proof naming the site `named` is for another site than `site` (the site this client signs for), or null when it
+ * is that site's: its domain, and its URI's page, are held to `site` as sites (siteKey: scheme, a default port, a
+ * trailing dot and a `www.` twin are not a difference; any other host or port is). A field left out checks nothing; the
+ * caller refuses a proof that names no site at all. `said` names `site` in the refusal: the origin this client talks to,
+ * or the variable that named it.
+ */
+export function siteIssue(named: { domain?: string | null; uri?: string | null }, site: string, said = 'the site this client talks to'): string | null {
+  const want = siteKeyOf(site);
+  if (want === null) return `so it cannot be held to ${JSON.stringify(site)}, which is not a site`;
+  const domain = (named.domain ?? '').trim();
+  if (domain !== '') {
+    const got = siteKeyOf(domain);
+    if (got === null) return `names ${JSON.stringify(domain)}, which is not a site`;
+    if (got !== want) return `names ${domain}, not ${site} (${said})`;
+  }
+  const uri = (named.uri ?? '').trim();
+  if (uri !== '') {
+    let page: URL;
+    try {
+      page = new URL(uri);
+    } catch {
+      return `names the page ${JSON.stringify(uri)}, which is not a URL`;
+    }
+    if (page.protocol !== 'http:' && page.protocol !== 'https:') return `names the page ${JSON.stringify(uri)}, which is not a web page`;
+    if (siteKey(page.hostname, page.port) !== want) return `names ${page.protocol}//${page.host}, not ${site} (${said})`;
+  }
+  return null;
+}
+
+/**
+ * Why a Sign in with Solana challenge is for another site than `site`, or null when it is that site's: siwsSiteIssue
+ * reads the challenge's own domain and URI (siteIssue), and refuses one that names no site at all (it could be replayed
+ * anywhere, and every server this client talks to names both).
+ */
+export function siwsSiteIssue(challenge: Partial<Pick<SiwsChallenge, 'domain' | 'uri'>>, site: string, said?: string): string | null {
+  // Trimmed first: a challenge whose domain and URI are only whitespace names no site, and is refused as one.
+  if ((challenge.domain ?? '').trim() === '' && (challenge.uri ?? '').trim() === '') return 'names no site';
+  return siteIssue(challenge, site, said);
+}
+
+/** The site a proof names as the address to sign for: its URI's origin when it names one (an http(s) one), else its domain under https. */
+export function namedOriginOf(named: { domain?: string | null; uri?: string | null }): string | null {
+  const uri = (named.uri ?? '').trim();
+  if (uri !== '') {
+    try {
+      const page = new URL(uri);
+      if (page.protocol === 'http:' || page.protocol === 'https:') return page.origin;
+    } catch {
+      // no page: the domain below
+    }
+  }
+  const domain = (named.domain ?? '').trim().replace(/\.+$/, '');
+  return domain === '' ? null : `https://${domain}`;
+}
+
 function bounded(what: string, value: string | undefined, max: number): string | undefined {
   if (value === undefined) return undefined;
   const v = value.trim();
@@ -86,6 +197,8 @@ export async function mintWithWallet(signer: Pick<Signer, 'address' | 'signMessa
     throw new MakefunError(`${client.origin} does not offer Sign in with Solana (it offers ${methods.methods.join(', ') || 'nothing'})`, { status: null, body: methods });
   }
   const challenge = await client.json<SiwsChallenge>('POST', '/api/auth/siws/nonce', { ...call, body: { walletAddress: signer.address } });
+  const issue = siwsSiteIssue(challenge, client.origin, 'the origin this client talks to');
+  if (issue !== null) throw new MakefunError(`POST /api/auth/siws/nonce answered a challenge that ${issue}: nothing was signed (create the client with the origin that challenge names: ${namedOriginOf(challenge) ?? 'the site’s own'})`, { status: null, body: challenge });
   const message = siwsMessage(challenge, signer.address, methods.solana.chain_id, keyStatementOf(methods));
   const signature = await signTextBase58(signer, message);
   const minted = await client.request('POST /api/auth/solana/key', {
